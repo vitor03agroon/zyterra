@@ -163,7 +163,8 @@ async function loadRanking(){
   $("rankingNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Apenas litros efetivamente registrados por animal; produção coletiva excluída.";
  }catch(e){$("rankingRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
-function toggleRanking(){const open=$("rankingFullWrap").classList.toggle("hidden")===false;$("toggleRanking").textContent=open?"Mostrar menos":"Mostrar mais";}\nfunction setCalendarView(view){
+function toggleRanking(){const open=$("rankingFullWrap").classList.toggle("hidden")===false;$("toggleRanking").textContent=open?"Mostrar menos":"Mostrar mais";}
+function setCalendarView(view){
  const daily=view==="daily";
  $("calendarDaily").classList.toggle("hidden",!daily);
  $("calendarMonthly").classList.toggle("hidden",daily);
