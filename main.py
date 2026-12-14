@@ -737,6 +737,42 @@ def consultar_auditoria_fazenda(fazenda_id: int,
 # CONTEXTO DA PROPRIEDADE DO USUÁRIO
 # ============================================================
 
+
+@app.get("/api/dashboard/resumo")
+def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
+                     db: Session = Depends(get_db)):
+    """Consolida indicadores dos módulos usando somente propriedades vinculadas ao usuário."""
+    from sqlalchemy import func
+    fazenda_ids = [row[0] for row in db.query(VinculoFazenda.fazenda_id).join(
+        Fazenda, Fazenda.id == VinculoFazenda.fazenda_id
+    ).filter(VinculoFazenda.usuario_id == usuario.id,
+             VinculoFazenda.ativo == 1, Fazenda.status == "ativa").all()]
+    if not fazenda_ids:
+        return {"ok": True, "total_animais": 0, "registros_producao": 0,
+                "producao_hoje": 0, "serie_7_dias": [],
+                "registros_analises": None, "analises_integradas": False}
+    hoje = datetime.utcnow().date()
+    total_animais = db.query(func.count(AnimalLeite.id)).filter(
+        AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1).scalar() or 0
+    registros_producao = db.query(func.count(ProducaoLeite.id)).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids)).scalar() or 0
+    producao_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids),
+        ProducaoLeite.data_producao == hoje).scalar() or 0
+    serie = []
+    for offset in range(6, -1, -1):
+        dia = hoje - timedelta(days=offset)
+        litros = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+            ProducaoLeite.fazenda_id.in_(fazenda_ids),
+            ProducaoLeite.data_producao == dia).scalar() or 0
+        serie.append({"data": dia.isoformat(), "litros": float(litros)})
+    return {"ok": True, "total_animais": int(total_animais),
+            "registros_producao": int(registros_producao),
+            "producao_hoje": float(producao_hoje),
+            "serie_7_dias": serie,
+            "registros_analises": None, "analises_integradas": False}
+
+
 @app.get("/api/contexto")
 def obter_contexto(usuario: Usuario = Depends(obter_usuario_atual),
                    db: Session = Depends(get_db)):
