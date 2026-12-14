@@ -1,0 +1,15 @@
+<!-- Biblioteca SVG ZyTerra: ícones vetoriais internos, sem dependência externa. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="zy-leaf" viewBox="0 0 48 48"><path d="M40 7C22 8 10 15 8 29c-1 7 4 12 11 11C34 37 39 22 40 7Z"/><path d="M7 42c7-12 15-20 27-29"/></symbol>
+  <symbol id="zy-flask" viewBox="0 0 48 48"><path d="M18 5h12M21 5v13L10 38a4 4 0 0 0 4 6h20a4 4 0 0 0 4-6L27 18V5"/><path d="M15 33h18M27 35c-4-6-1-11 5-14"/></symbol>
+  <symbol id="zy-cow" viewBox="0 0 48 48"><path d="M13 17 8 10l-1 9M35 17l5-7 1 9M12 19c0-5 5-8 12-8s12 3 12 8v13c0 7-5 11-12 11s-12-4-12-11Z"/><path d="M17 25h.1M31 25h.1M18 35c3 3 9 3 12 0M12 21l-5-3M36 21l5-3"/></symbol>
+  <symbol id="zy-chart" viewBox="0 0 48 48"><path d="M7 41h35M12 36V25h7v11M24 36V15h7v21M36 36V7h6v29"/></symbol>
+  <symbol id="zy-sprout" viewBox="0 0 48 48"><path d="M24 42V17M24 27C11 27 7 19 8 9c10 0 17 5 16 18ZM24 33c0-11 7-18 17-18 1 11-5 18-17 18Z"/><path d="M14 42h20"/></symbol>
+  <symbol id="zy-building" viewBox="0 0 48 48"><path d="m5 21 19-15 19 15M10 19v22h28V19M19 41V27h10v14M15 24h4M29 24h4"/></symbol>
+  <symbol id="zy-database" viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="16" ry="6"/><path d="M8 10v27c0 4 7 7 16 7s16-3 16-7V10M8 19c0 4 7 7 16 7s16-3 16-7M8 28c0 4 7 7 16 7s16-3 16-7"/></symbol>
+  <symbol id="zy-file" viewBox="0 0 48 48"><path d="M12 5h17l9 9v29H12zM29 5v10h9M19 25h12M19 32h12"/></symbol>
+  <symbol id="zy-settings" viewBox="0 0 48 48"><path d="m20 5 8 0 2 6 5 2 6-2 4 7-4 5v6l4 5-4 7-6-2-5 2-2 6h-8l-2-6-5-2-6 2-4-7 4-5v-6l-4-5 4-7 6 2 5-2z"/><circle cx="24" cy="26" r="7"/></symbol>
+  <symbol id="zy-search" viewBox="0 0 48 48"><circle cx="20" cy="20" r="13"/><path d="m30 30 12 12"/></symbol>
+  <symbol id="zy-filter" viewBox="0 0 48 48"><path d="M5 8h38L28 25v14l-8 5V25z"/></symbol>
+  <symbol id="zy-history" viewBox="0 0 48 48"><path d="M8 18A17 17 0 1 1 7 29M8 8v10h10M24 14v12l8 5"/></symbol>
+</svg>
