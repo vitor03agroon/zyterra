@@ -90,3 +90,34 @@ class RegistroAuditoria(Base):
     entidade_id = Column(String(80), nullable=True)
     detalhes = Column(String(2000), nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# ============================================================
+# PECUÁRIA LEITEIRA — CADASTRO E PRODUÇÃO
+# ============================================================
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Text, UniqueConstraint
+
+class AnimalLeite(Base):
+    __tablename__ = "animais_leite"
+    __table_args__ = (UniqueConstraint("fazenda_id", "numero", name="uq_animal_leite_fazenda_numero"),)
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    numero = Column(Integer, nullable=False)
+    apelido = Column(String(100), nullable=True)
+    data_nascimento = Column(Date, nullable=True)
+    situacao = Column(String(30), nullable=False, default="em_lactacao")
+    ativo = Column(Integer, nullable=False, default=1)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+class ProducaoLeite(Base):
+    __tablename__ = "producao_leite"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    animal_id = Column(Integer, ForeignKey("animais_leite.id"), nullable=True, index=True)
+    tipo_coleta = Column(String(20), nullable=False, default="individual")
+    data_producao = Column(Date, nullable=False, index=True)
+    sessao = Column(String(20), nullable=False)
+    litros = Column(Float, nullable=False)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    observacao = Column(Text, nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
