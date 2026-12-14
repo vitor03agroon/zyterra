@@ -1,6 +1,11 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
+
+def data_atual_brasilia():
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+
 
 import json
 import os
@@ -1200,7 +1205,7 @@ def adicionar_animal_leite(dados: NovoAnimalLeite, fazenda_id: int,
             nascimento = date.fromisoformat(dados.data_nascimento)
         except ValueError:
             raise HTTPException(status_code=400, detail="Data de nascimento inválida.")
-        if nascimento > date.today():
+        if nascimento > data_atual_brasilia():
             raise HTTPException(status_code=400, detail="A data de nascimento não pode estar no futuro.")
     ultimo = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id).order_by(
         AnimalLeite.numero.desc()).first()
@@ -1517,7 +1522,7 @@ def obter_ficha_animal(animal_id: int, fazenda_id: int,
     litros_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
         ProducaoLeite.fazenda_id == fazenda_id,
         ProducaoLeite.animal_id == animal_id,
-        ProducaoLeite.data_producao == datetime.utcnow().date()
+        ProducaoLeite.data_producao == data_atual_brasilia()
     ).scalar()
     nascimento = animal.data_nascimento
     idade_dias = (datetime.utcnow().date() - nascimento).days if nascimento else None
