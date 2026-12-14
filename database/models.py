@@ -220,3 +220,17 @@ class EventoZootecnicoLeite(Base):
     carencia_ate = Column(Date, nullable=True)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# HISTÓRICO DE PREÇO RECEBIDO PELO LEITE — DADOS DA PRÓPRIA FAZENDA
+class PrecoLeiteRecebido(Base):
+    __tablename__ = "precos_leite_recebidos"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    competencia = Column(Date, nullable=False, index=True)
+    preco_litro = Column(Float, nullable=False)
+    comprador = Column(String(160), nullable=True)
+    volume_litros = Column(Float, nullable=True)
+    observacao = Column(String(1000), nullable=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
