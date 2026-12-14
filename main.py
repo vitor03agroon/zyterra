@@ -463,6 +463,79 @@ def admin_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     }
 
 
+@app.get("/api/admin/diagnostico-banco")
+def diagnostico_integridade_banco(
+    usuario: Usuario = Depends(obter_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Retorna somente contagens agregadas para auditoria de integridade."""
+    from sqlalchemy import func
+
+    exigir_admin_plataforma(usuario, db)
+
+    vinculos_duplicados = (
+        db.query(VinculoFazenda.fazenda_id, VinculoFazenda.usuario_id)
+        .group_by(VinculoFazenda.fazenda_id, VinculoFazenda.usuario_id)
+        .having(func.count(VinculoFazenda.id) > 1)
+        .count()
+    )
+
+    vinculos_sem_usuario = (
+        db.query(VinculoFazenda)
+        .outerjoin(Usuario, Usuario.id == VinculoFazenda.usuario_id)
+        .filter(Usuario.id.is_(None))
+        .count()
+    )
+
+    vinculos_sem_fazenda = (
+        db.query(VinculoFazenda)
+        .outerjoin(Fazenda, Fazenda.id == VinculoFazenda.fazenda_id)
+        .filter(Fazenda.id.is_(None))
+        .count()
+    )
+
+    usuarios_sem_vinculo_ativo = (
+        db.query(Usuario)
+        .outerjoin(
+            VinculoFazenda,
+            (VinculoFazenda.usuario_id == Usuario.id)
+            & (VinculoFazenda.ativo == 1),
+        )
+        .filter(VinculoFazenda.id.is_(None))
+        .count()
+    )
+
+    fazendas_sem_responsavel_ativo = (
+        db.query(Fazenda)
+        .outerjoin(
+            VinculoFazenda,
+            (VinculoFazenda.fazenda_id == Fazenda.id)
+            & (VinculoFazenda.ativo == 1)
+            & (VinculoFazenda.papel.in_(["proprietario", "administrador"])),
+        )
+        .filter(Fazenda.status == "ativa", VinculoFazenda.id.is_(None))
+        .count()
+    )
+
+    suportes_ativos_expirados = db.query(AcessoSuporte).filter(
+        AcessoSuporte.status == "ativo",
+        AcessoSuporte.expira_em <= datetime.utcnow(),
+    ).count()
+
+    return {
+        "ok": True,
+        "somente_leitura": True,
+        "diagnostico": {
+            "vinculos_duplicados_fazenda_usuario": vinculos_duplicados,
+            "vinculos_sem_usuario": vinculos_sem_usuario,
+            "vinculos_sem_fazenda": vinculos_sem_fazenda,
+            "usuarios_sem_vinculo_ativo": usuarios_sem_vinculo_ativo,
+            "fazendas_ativas_sem_proprietario_ou_administrador": fazendas_sem_responsavel_ativo,
+            "acessos_suporte_ativos_ja_expirados": suportes_ativos_expirados,
+        },
+    }
+
+
 @app.get("/api/admin/fazendas")
 def admin_listar_fazendas(usuario: Usuario = Depends(obter_usuario_atual),
                           db: Session = Depends(get_db)):
