@@ -1042,7 +1042,7 @@ def cultura_detalhe():
 
 @app.get("/analises", response_class=HTMLResponse)
 def analises():
-    return file_response("analises.html")
+    return file_response("financeiro_leite.html")
 
 
 # ============================================================
@@ -1072,6 +1072,11 @@ def insumo_detalhe():
 # ============================================================
 # PECUÁRIA
 # ============================================================
+
+@app.get("/simulador", response_class=HTMLResponse)
+def simulador():
+    return file_response("simulador.html")
+
 
 @app.get("/pecuaria", response_class=HTMLResponse)
 def pecuaria():
