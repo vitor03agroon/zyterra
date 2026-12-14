@@ -52,13 +52,13 @@
       <a class="nav-link active" href="/painel" aria-current="page">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Dashboard
       </a>
+      <a class="nav-link" href="/pecuaria">
+        <svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg>Pecuária Leiteira
+      </a>
       <a class="nav-link" href="/analises">
         <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg>Análise Financeira
       </a>
       <a class="nav-link" href="/simulador"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 4h3v3"/></svg>Simulador</a>
-      <a class="nav-link" href="/pecuaria">
-        <svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg>Pecuária Leiteira
-      </a>
     </nav>
     <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL</div>
   </aside>
@@ -67,7 +67,7 @@
     <header class="topbar">
       <label class="search" aria-label="Buscar no ZyTerra">
         <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
-        <input id="globalSearch" type="search" placeholder="Buscar em Análises ou Pecuária..." autocomplete="off">
+        <input id="globalSearch" type="search" placeholder="Buscar na Pecuária Leiteira..." autocomplete="off">
       </label>
       <div class="top-spacer"></div>
       <button class="icon-button" type="button" aria-label="Notificações" title="Notificações">
@@ -354,7 +354,7 @@ let operationSeries=[],operationDays=7;
     });
   }
   document.getElementById("milkPriceInput").addEventListener("input",updateMilkPriceComparison);
-  document.getElementById("milkHistoryMonth").value=new Date().toISOString().slice(0,7);
+  const today=new Date();document.getElementById("milkHistoryMonth").value=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
   document.getElementById("calculateMilkRevenue").addEventListener("click",function(){
     const price=Number(document.getElementById("milkPriceInput").value);
     const output=document.getElementById("milkRevenueEstimate");
