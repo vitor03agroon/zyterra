@@ -21,6 +21,7 @@ from database.models import (
     Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,
     AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
     LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento, FichaAnimalLeite,
+    MovimentacaoFinanceiraLeite,
 )
 
 
@@ -36,6 +37,16 @@ app = FastAPI(title="ZyTerra")
 # ============================================================
 
 Base.metadata.create_all(bind=engine)
+
+class MovimentacaoFinanceiraDados(BaseModel):
+    tipo: str
+    categoria: str
+    descricao: str
+    valor: float
+    data_movimento: str
+    status: str = "realizado"
+    contraparte: Optional[str] = None
+
 
 
 # ============================================================
@@ -1513,6 +1524,102 @@ def salvar_ficha_animal(animal_id: int, dados: FichaAnimalDados, fazenda_id: int
                         animal_id, fazenda_id, "Ficha zootécnica atualizada.")
     db.commit()
     return {"ok": True, "mensagem": "Ficha do animal salva e conectada ao rebanho."}
+
+
+# ============================================================
+# FINANCEIRO LEITEIRO — RECEITAS E DESPESAS
+# ============================================================
+
+@app.get("/api/financeiro/leite/movimentacoes")
+def listar_movimentacoes_financeiras(fazenda_id: int, inicio: Optional[str] = None,
+                                     fim: Optional[str] = None,
+                                     usuario: Usuario = Depends(obter_usuario_atual),
+                                     db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db)
+    query = db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id)
+    try:
+        if inicio:
+            query = query.filter(MovimentacaoFinanceiraLeite.data_movimento >= date.fromisoformat(inicio))
+        if fim:
+            query = query.filter(MovimentacaoFinanceiraLeite.data_movimento <= date.fromisoformat(fim))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Período informado inválido.")
+    registros = query.order_by(MovimentacaoFinanceiraLeite.data_movimento.desc(),
+                               MovimentacaoFinanceiraLeite.id.desc()).limit(500).all()
+    return {"movimentacoes": [{
+        "id": x.id, "tipo": x.tipo, "categoria": x.categoria,
+        "descricao": x.descricao, "valor": x.valor,
+        "data_movimento": x.data_movimento.isoformat(), "status": x.status,
+        "contraparte": x.contraparte
+    } for x in registros]}
+
+
+@app.post("/api/financeiro/leite/movimentacoes")
+def criar_movimentacao_financeira(dados: MovimentacaoFinanceiraDados,
+                                  fazenda_id: int,
+                                  usuario: Usuario = Depends(obter_usuario_atual),
+                                  db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    tipo = dados.tipo.strip().lower()
+    status = dados.status.strip().lower()
+    categoria, descricao = dados.categoria.strip(), dados.descricao.strip()
+    if tipo not in {"receita", "despesa"}:
+        raise HTTPException(status_code=400, detail="Tipo deve ser receita ou despesa.")
+    if status not in {"realizado", "previsto", "pendente"}:
+        raise HTTPException(status_code=400, detail="Status financeiro inválido.")
+    if not categoria or len(categoria) > 80 or not descricao or len(descricao) > 240:
+        raise HTTPException(status_code=400, detail="Informe categoria e descrição válidas.")
+    if not (0 < dados.valor <= 1000000000):
+        raise HTTPException(status_code=400, detail="Informe um valor positivo válido.")
+    try:
+        data_movimento = date.fromisoformat(dados.data_movimento)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data do lançamento inválida.")
+    item = MovimentacaoFinanceiraLeite(
+        fazenda_id=fazenda_id, tipo=tipo, categoria=categoria,
+        descricao=descricao, valor=round(dados.valor, 2),
+        data_movimento=data_movimento, status=status,
+        contraparte=(dados.contraparte or "").strip() or None,
+        registrado_por=usuario.id
+    )
+    db.add(item)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "movimentacao_financeira_criada",
+                        "movimentacao_financeira_leite", item.id, fazenda_id,
+                        f"{tipo}: {descricao}; valor: {item.valor:.2f}")
+    db.commit()
+    return {"ok": True, "id": item.id, "mensagem": "Lançamento financeiro registrado."}
+
+
+@app.get("/api/financeiro/leite/resumo")
+def resumo_financeiro_leite(fazenda_id: int, inicio: Optional[str] = None,
+                            fim: Optional[str] = None,
+                            usuario: Usuario = Depends(obter_usuario_atual),
+                            db: Session = Depends(get_db)):
+    from datetime import date
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    hoje = date.today()
+    data_inicio = date.fromisoformat(inicio) if inicio else hoje.replace(day=1)
+    data_fim = date.fromisoformat(fim) if fim else hoje
+    if data_inicio > data_fim or (data_fim - data_inicio).days > 731:
+        raise HTTPException(status_code=400, detail="Informe um período válido de até 2 anos.")
+    base = db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id,
+        MovimentacaoFinanceiraLeite.data_movimento >= data_inicio,
+        MovimentacaoFinanceiraLeite.data_movimento <= data_fim,
+        MovimentacaoFinanceiraLeite.status == "realizado")
+    receita = base.filter(MovimentacaoFinanceiraLeite.tipo == "receita").with_entities(
+        func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).scalar() or 0
+    despesa = base.filter(MovimentacaoFinanceiraLeite.tipo == "despesa").with_entities(
+        func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).scalar() or 0
+    return {"inicio": data_inicio.isoformat(), "fim": data_fim.isoformat(),
+            "receitas_realizadas": float(receita), "despesas_realizadas": float(despesa),
+            "saldo_realizado": float(receita - despesa),
+            "observacao": "O resumo considera somente lançamentos com status realizado."}
 
 
 # ============================================================
