@@ -1167,6 +1167,36 @@ def registrar_producao_leite(dados: RegistroProducaoLeite, fazenda_id: int,
     return {"ok": True, "registro_id": registro.id}
 
 
+@app.get("/api/pecuaria/leite/producao/consulta")
+def consultar_producao_leite(fazenda_id: int, inicio: str, fim: str, tipo: str = "coletiva", animal_id: Optional[int] = None, usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db)
+    try:
+        di, df = date.fromisoformat(inicio), date.fromisoformat(fim)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Informe datas válidas.")
+    if df < di or (df - di).days > 370:
+        raise HTTPException(status_code=400, detail="Período inválido.")
+    if tipo not in {"individual", "coletiva"}:
+        raise HTTPException(status_code=400, detail="Tipo inválido.")
+    q = db.query(ProducaoLeite).filter(ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao >= di, ProducaoLeite.data_producao <= df)
+    if tipo == "individual":
+        if not animal_id: raise HTTPException(status_code=400, detail="Selecione um animal.")
+        animal = db.query(AnimalLeite).filter(AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id).first()
+        if not animal: raise HTTPException(status_code=404, detail="Animal não encontrado.")
+        q = q.filter(ProducaoLeite.tipo_coleta == "individual", ProducaoLeite.animal_id == animal_id)
+    else:
+        q = q.filter(ProducaoLeite.tipo_coleta == "lote", ProducaoLeite.animal_id.is_(None))
+    mapa = {}
+    for reg in q.all():
+        k = reg.data_producao.isoformat(); mapa[k] = mapa.get(k, 0.0) + float(reg.litros or 0)
+    serie = []
+    for i in range((df - di).days + 1):
+        dia = di + timedelta(days=i); serie.append({"data": dia.isoformat(), "litros": round(mapa.get(dia.isoformat(), 0.0), 2)})
+    total = round(sum(mapa.values()), 2); dias = sum(1 for v in mapa.values() if v > 0)
+    return {"tipo": tipo, "total_litros": total, "dias_com_registro": dias, "media_dia_com_registro": round(total / dias, 2) if dias else 0, "serie": serie}
+
+
 
 # ============================================================
 # REBANHO — LOTES, MOVIMENTAÇÕES E HISTÓRICO DE SITUAÇÃO
