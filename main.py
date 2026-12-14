@@ -643,6 +643,11 @@ def cadastro():
     return file_response("cadastro.html")
 
 
+@app.get("/admin-setup", response_class=HTMLResponse)
+def admin_setup_page():
+    return file_response("admin_setup.html")
+
+
 @app.get("/admin", response_class=HTMLResponse)
 def admin_painel():
     return file_response("admin.html")
