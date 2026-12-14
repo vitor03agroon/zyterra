@@ -1708,20 +1708,14 @@ def analise_financeira_leite(fazenda_id: int, inicio: Optional[str] = None,
         MovimentacaoFinanceiraLeite.status == "realizado"
     ).group_by(MovimentacaoFinanceiraLeite.tipo,
                MovimentacaoFinanceiraLeite.categoria).all()
-    meses = db.query(
-        func.strftime("%Y-%m", MovimentacaoFinanceiraLeite.data_movimento).label("mes"),
-        MovimentacaoFinanceiraLeite.tipo,
-        func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)
-    ).filter(
-        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id,
-        MovimentacaoFinanceiraLeite.data_movimento >= data_inicio,
-        MovimentacaoFinanceiraLeite.data_movimento <= data_fim,
+    registros = base.filter(
         MovimentacaoFinanceiraLeite.status == "realizado"
-    ).group_by("mes", MovimentacaoFinanceiraLeite.tipo).all()
+    ).all()
     serie = {}
-    for mes, tipo, valor in meses:
+    for item in registros:
+        mes = item.data_movimento.strftime("%Y-%m")
         serie.setdefault(mes, {"mes": mes, "receitas": 0.0, "despesas": 0.0})
-        serie[mes]["receitas" if tipo == "receita" else "despesas"] = float(valor)
+        serie[mes]["receitas" if item.tipo == "receita" else "despesas"] += float(item.valor or 0)
     return {
         "inicio": data_inicio.isoformat(), "fim": data_fim.isoformat(),
         **totais,
