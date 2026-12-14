@@ -80,6 +80,11 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   </article>
  </section>
  <section class="panel" style="margin-top:16px">
+  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Ranking individual de produtividade</h2><span class="sub">Litros registrados por animal no período selecionado</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Posição</th><th>Animal</th><th>Litros no período</th></tr></thead><tbody id="rankingRows"><tr><td colspan="3">Carregando ranking...</td></tr></tbody></table></div>
+  <p class="sub" id="rankingNote" style="margin-top:10px">Considera somente registros individuais. A produção coletiva não é rateada entre os animais.</p>
+ </section>
+ <section class="panel" style="margin-top:16px">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Rebanho individual</h2><button id="addAnimal" class="secondary">Adicionar animal</button></div>
   <div class="table-wrap"><table><thead><tr><th>Número</th><th>Apelido</th><th>Situação</th><th>Produção hoje</th><th>Idade</th></tr></thead><tbody id="animalRows"></tbody></table></div>
   <p class="sub" style="margin-top:10px">A produção individual é exibida somente quando houver registro por animal. Registros coletivos não são distribuídos artificialmente.</p>
@@ -139,7 +144,17 @@ async function loadChart(){
   const data=await api("/api/pecuaria/leite/producao/consulta?"+query);
   drawChart(data.serie);
   $("chartSummary").textContent=Number(data.total_litros).toLocaleString("pt-BR")+" L no período; média de "+Number(data.media_dia_com_registro).toLocaleString("pt-BR")+" L/dia com registro ("+data.dias_com_registro+" dias).";
+  await loadRanking();
  }catch(e){$("chartSummary").textContent=e.message;}
+}
+async function loadRanking(){
+ try{
+  const query="fazenda_id="+farmId+"&inicio="+$("chartStart").value+"&fim="+$("chartEnd").value;
+  const data=await api("/api/pecuaria/leite/ranking?"+query);
+  const rows=data.ranking||[];
+  $("rankingRows").innerHTML=rows.length?rows.map((a,i)=>'<tr><td>'+(i+1)+'º</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+Number(a.litros_periodo).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</strong></td></tr>').join(""):'<tr><td colspan="3">Sem registros individuais no período.</td></tr>';
+  $("rankingNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Apenas litros efetivamente registrados por animal; produção coletiva excluída.";
+ }catch(e){$("rankingRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
 function drawChart(items){
  const canvas=$("productionChart"),ctx=canvas.getContext("2d"),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
