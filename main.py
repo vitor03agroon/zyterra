@@ -17,7 +17,7 @@ from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
 from database.database import Base, engine, get_db
-from database.models import Usuario
+from database.models import (\n    Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,\n    AcessoSuporte, RegistroAuditoria,\n)
 
 
 # ============================================================
@@ -341,6 +341,217 @@ def login_usuario(
 
 
 # ============================================================
+
+# ============================================================
+# MULTIEMPRESA E CENTRAL ADMINISTRATIVA
+# ============================================================
+
+class CriarFazenda(BaseModel):
+    nome: str
+    identificador: str
+
+
+class VincularUsuario(BaseModel):
+    usuario_id: int
+    papel: str = "funcionario"
+
+
+class SolicitarSuporte(BaseModel):
+    fazenda_id: int
+    motivo: str
+
+
+def registrar_auditoria(db, ator_id, acao, entidade, entidade_id=None,
+                        fazenda_id=None, detalhes=None):
+    db.add(RegistroAuditoria(
+        fazenda_id=fazenda_id, ator_usuario_id=ator_id, acao=acao,
+        entidade=entidade,
+        entidade_id=str(entidade_id) if entidade_id is not None else None,
+        detalhes=detalhes,
+    ))
+
+
+def exigir_admin_plataforma(usuario, db):
+    admin = db.query(AdministradorPlataforma).filter(
+        AdministradorPlataforma.usuario_id == usuario.id,
+        AdministradorPlataforma.ativo == 1,
+    ).first()
+    if not admin:
+        raise HTTPException(status_code=403, detail="Acesso restrito à administração ZyTerra.")
+    return admin
+
+
+def exigir_vinculo_fazenda(usuario, fazenda_id, db, papeis=None):
+    vinculo = db.query(VinculoFazenda).filter(
+        VinculoFazenda.usuario_id == usuario.id,
+        VinculoFazenda.fazenda_id == fazenda_id,
+        VinculoFazenda.ativo == 1,
+    ).first()
+    if not vinculo or (papeis and vinculo.papel not in papeis):
+        raise HTTPException(status_code=403, detail="Você não possui permissão nesta propriedade.")
+    return vinculo
+
+
+@app.get("/api/admin/resumo")
+def admin_resumo(usuario: Usuario = Depends(obter_usuario_atual),
+                 db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    return {
+        "fazendas": db.query(Fazenda).count(),
+        "usuarios": db.query(Usuario).count(),
+        "vinculos_ativos": db.query(VinculoFazenda).filter(VinculoFazenda.ativo == 1).count(),
+        "acessos_suporte_ativos": db.query(AcessoSuporte).filter(
+            AcessoSuporte.status == "ativo",
+            AcessoSuporte.expira_em > datetime.utcnow()
+        ).count(),
+    }
+
+
+@app.get("/api/admin/fazendas")
+def admin_listar_fazendas(usuario: Usuario = Depends(obter_usuario_atual),
+                          db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    fazendas = db.query(Fazenda).order_by(Fazenda.nome.asc()).all()
+    return {"fazendas": [{
+        "id": f.id, "nome": f.nome, "identificador": f.identificador,
+        "status": f.status, "criado_em": f.criado_em
+    } for f in fazendas]}
+
+
+@app.post("/api/admin/fazendas")
+def admin_criar_fazenda(dados: CriarFazenda,
+                        usuario: Usuario = Depends(obter_usuario_atual),
+                        db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    nome, identificador = dados.nome.strip(), dados.identificador.strip().lower()
+    if not nome or not identificador or len(identificador) > 80:
+        raise HTTPException(status_code=400, detail="Informe nome e identificador válidos.")
+    if db.query(Fazenda).filter(Fazenda.identificador == identificador).first():
+        raise HTTPException(status_code=409, detail="Identificador já utilizado.")
+    fazenda = Fazenda(nome=nome, identificador=identificador, criado_por=usuario.id)
+    db.add(fazenda)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "fazenda_criada", "fazenda", fazenda.id,
+                        fazenda.id, "Propriedade criada pela Central Administrativa.")
+    db.commit()
+    db.refresh(fazenda)
+    return {"ok": True, "fazenda": {"id": fazenda.id, "nome": fazenda.nome,
+            "identificador": fazenda.identificador, "status": fazenda.status}}
+
+
+@app.post("/api/admin/fazendas/{fazenda_id}/usuarios")
+def admin_vincular_usuario(fazenda_id: int, dados: VincularUsuario,
+                           usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    fazenda = db.query(Fazenda).filter(Fazenda.id == fazenda_id).first()
+    alvo = db.query(Usuario).filter(Usuario.id == dados.usuario_id).first()
+    if not fazenda or not alvo:
+        raise HTTPException(status_code=404, detail="Fazenda ou usuário não encontrado.")
+    papeis = {"proprietario", "administrador", "gerente", "tecnico", "funcionario", "leitura"}
+    if dados.papel not in papeis:
+        raise HTTPException(status_code=400, detail="Papel de acesso inválido.")
+    vinculo = db.query(VinculoFazenda).filter(
+        VinculoFazenda.fazenda_id == fazenda_id,
+        VinculoFazenda.usuario_id == dados.usuario_id
+    ).first()
+    if vinculo:
+        vinculo.papel, vinculo.ativo = dados.papel, 1
+    else:
+        db.add(VinculoFazenda(fazenda_id=fazenda_id, usuario_id=alvo.id,
+                              papel=dados.papel, ativo=1))
+    registrar_auditoria(db, usuario.id, "usuario_vinculado", "usuario", alvo.id,
+                        fazenda_id, "Papel: " + dados.papel)
+    db.commit()
+    return {"ok": True, "mensagem": "Usuário vinculado à propriedade."}
+
+
+@app.post("/api/suporte/solicitar")
+def solicitar_acesso_suporte(dados: SolicitarSuporte,
+                             usuario: Usuario = Depends(obter_usuario_atual),
+                             db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    fazenda = db.query(Fazenda).filter(Fazenda.id == dados.fazenda_id).first()
+    if not fazenda:
+        raise HTTPException(status_code=404, detail="Propriedade não encontrada.")
+    motivo = dados.motivo.strip()
+    if len(motivo) < 10:
+        raise HTTPException(status_code=400, detail="Descreva o motivo do suporte.")
+    acesso = AcessoSuporte(
+        fazenda_id=fazenda.id, solicitado_por=usuario.id, aprovado_por=0,
+        motivo=motivo, status="aguardando_aprovacao",
+        expira_em=datetime.utcnow() + timedelta(minutes=30)
+    )
+    db.add(acesso)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "suporte_solicitado", "acesso_suporte",
+                        acesso.id, fazenda.id, motivo)
+    db.commit()
+    return {"ok": True, "mensagem": "Solicitação registrada; aguarda aprovação do administrador da fazenda.",
+            "acesso_id": acesso.id}
+
+
+@app.post("/api/fazendas/{fazenda_id}/suporte/{acesso_id}/aprovar")
+def aprovar_acesso_suporte(fazenda_id: int, acesso_id: int,
+                           usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    exigir_vinculo_fazenda(usuario, fazenda_id, db, {"proprietario", "administrador"})
+    acesso = db.query(AcessoSuporte).filter(
+        AcessoSuporte.id == acesso_id, AcessoSuporte.fazenda_id == fazenda_id,
+        AcessoSuporte.status == "aguardando_aprovacao",
+        AcessoSuporte.expira_em > datetime.utcnow()
+    ).first()
+    if not acesso:
+        raise HTTPException(status_code=404, detail="Solicitação inexistente ou expirada.")
+    acesso.aprovado_por = usuario.id
+    acesso.status = "ativo"
+    acesso.expira_em = datetime.utcnow() + timedelta(minutes=30)
+    registrar_auditoria(db, usuario.id, "suporte_aprovado", "acesso_suporte",
+                        acesso.id, fazenda_id, "Acesso assistido por 30 minutos.")
+    db.commit()
+    return {"ok": True, "mensagem": "Acesso de suporte autorizado por 30 minutos."}
+
+
+@app.post("/api/fazendas/{fazenda_id}/suporte/{acesso_id}/encerrar")
+def encerrar_acesso_suporte(fazenda_id: int, acesso_id: int,
+                            usuario: Usuario = Depends(obter_usuario_atual),
+                            db: Session = Depends(get_db)):
+    exigir_vinculo_fazenda(usuario, fazenda_id, db, {"proprietario", "administrador"})
+    acesso = db.query(AcessoSuporte).filter(
+        AcessoSuporte.id == acesso_id, AcessoSuporte.fazenda_id == fazenda_id,
+        AcessoSuporte.status == "ativo"
+    ).first()
+    if not acesso:
+        raise HTTPException(status_code=404, detail="Acesso de suporte não encontrado.")
+    acesso.status = "encerrado"
+    acesso.encerrado_em = datetime.utcnow()
+    registrar_auditoria(db, usuario.id, "suporte_encerrado", "acesso_suporte",
+                        acesso.id, fazenda_id)
+    db.commit()
+    return {"ok": True, "mensagem": "Acesso de suporte encerrado."}
+
+
+@app.get("/api/fazendas/{fazenda_id}/auditoria")
+def consultar_auditoria_fazenda(fazenda_id: int,
+                                usuario: Usuario = Depends(obter_usuario_atual),
+                                db: Session = Depends(get_db)):
+    admin = db.query(AdministradorPlataforma).filter(
+        AdministradorPlataforma.usuario_id == usuario.id,
+        AdministradorPlataforma.ativo == 1
+    ).first()
+    if not admin:
+        exigir_vinculo_fazenda(usuario, fazenda_id, db,
+                               {"proprietario", "administrador", "gerente", "tecnico"})
+    registros = db.query(RegistroAuditoria).filter(
+        RegistroAuditoria.fazenda_id == fazenda_id
+    ).order_by(RegistroAuditoria.criado_em.desc()).limit(200).all()
+    return {"registros": [{
+        "id": r.id, "ator_usuario_id": r.ator_usuario_id, "acao": r.acao,
+        "entidade": r.entidade, "entidade_id": r.entidade_id,
+        "detalhes": r.detalhes, "criado_em": r.criado_em
+    } for r in registros]}
+
+
 # PERFIL
 # ============================================================
 
