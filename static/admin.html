@@ -75,7 +75,8 @@ document.getElementById("m-fazendas").textContent=s.fazendas;
 document.getElementById("m-usuarios").textContent=s.usuarios;
 document.getElementById("m-vinculos").textContent=s.vinculos_ativos;
 document.getElementById("m-suporte").textContent=s.acessos_suporte_ativos;
-const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});\nconst box=document.getElementById("fazendas");box.innerHTML="";
+const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});;
+const box=document.getElementById("fazendas");box.innerHTML="";
 if(!f.fazendas.length){box.textContent="Nenhuma propriedade cadastrada.";return;}
 f.fazendas.forEach(x=>{const row=document.createElement("div");row.className="farm";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=x.nome;const sub=document.createElement("div");sub.className="muted";sub.textContent=x.identificador;left.append(strong,sub);const badge=document.createElement("span");badge.className="status";badge.textContent=x.status;row.append(left,badge);box.append(row);});
 }catch(e){document.getElementById("fazendas").textContent=e.message;if(e.message.includes("restrito")){document.getElementById("msg").textContent="Esta conta não possui perfil de administrador da plataforma.";}}}
