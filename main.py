@@ -759,6 +759,17 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     producao_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
         ProducaoLeite.fazenda_id.in_(fazenda_ids),
         ProducaoLeite.data_producao == hoje).scalar() or 0
+    inicio_mes = hoje.replace(day=1)
+    producao_mes = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids),
+        ProducaoLeite.data_producao >= inicio_mes,
+        ProducaoLeite.data_producao <= hoje).scalar() or 0
+    em_lactacao = db.query(func.count(AnimalLeite.id)).filter(
+        AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1,
+        AnimalLeite.situacao == "em_lactacao").scalar() or 0
+    secas_apartadas = db.query(func.count(AnimalLeite.id)).filter(
+        AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1,
+        AnimalLeite.situacao == "seca_apartada").scalar() or 0
     serie = []
     for offset in range(6, -1, -1):
         dia = hoje - timedelta(days=offset)
@@ -767,8 +778,10 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
             ProducaoLeite.data_producao == dia).scalar() or 0
         serie.append({"data": dia.isoformat(), "litros": float(litros)})
     return {"ok": True, "total_animais": int(total_animais),
+            "em_lactacao": int(em_lactacao), "secas_apartadas": int(secas_apartadas),
             "registros_producao": int(registros_producao),
-            "producao_hoje": float(producao_hoje),
+            "producao_hoje": float(producao_hoje), "producao_mes": float(producao_mes),
+            "alertas_disponiveis": False,
             "serie_7_dias": serie,
             "registros_analises": None, "analises_integradas": False}
 
