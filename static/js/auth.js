@@ -205,13 +205,13 @@ if (loginForm) {
 
         try {
 
-            await login(email, senha);
+            const sessao = await login(email, senha);
 
             mensagem.style.color = "#027a48";
             mensagem.textContent = "Login realizado. Abrindo ZyTerra...";
 
             setTimeout(function() {
-                window.location.href = "/painel";
+                window.location.href = sessao.is_platform_admin ? "/admin" : "/painel";
             }, 500);
 
         } catch (erro) {
