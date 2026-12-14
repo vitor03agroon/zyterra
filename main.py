@@ -1669,6 +1669,69 @@ def criar_movimentacao_financeira(dados: MovimentacaoFinanceiraDados,
     return {"ok": True, "id": item.id, "mensagem": "Lançamento financeiro registrado."}
 
 
+@app.get("/api/financeiro/leite/analise")
+def analise_financeira_leite(fazenda_id: int, inicio: Optional[str] = None,
+                             fim: Optional[str] = None,
+                             usuario: Usuario = Depends(obter_usuario_atual),
+                             db: Session = Depends(get_db)):
+    from datetime import date
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    hoje = date.today()
+    try:
+        data_inicio = date.fromisoformat(inicio) if inicio else hoje.replace(day=1)
+        data_fim = date.fromisoformat(fim) if fim else hoje
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Período informado inválido.")
+    if data_inicio > data_fim or (data_fim - data_inicio).days > 731:
+        raise HTTPException(status_code=400, detail="Informe um período válido de até 2 anos.")
+    base = db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id,
+        MovimentacaoFinanceiraLeite.data_movimento >= data_inicio,
+        MovimentacaoFinanceiraLeite.data_movimento <= data_fim)
+    totais = {}
+    for status in ("realizado", "previsto", "pendente"):
+        for tipo in ("receita", "despesa"):
+            valor = base.filter(
+                MovimentacaoFinanceiraLeite.status == status,
+                MovimentacaoFinanceiraLeite.tipo == tipo).with_entities(
+                func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).scalar() or 0
+            totais[f"{tipo}_{status}"] = float(valor)
+    categorias = db.query(
+        MovimentacaoFinanceiraLeite.tipo,
+        MovimentacaoFinanceiraLeite.categoria,
+        func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)
+    ).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id,
+        MovimentacaoFinanceiraLeite.data_movimento >= data_inicio,
+        MovimentacaoFinanceiraLeite.data_movimento <= data_fim,
+        MovimentacaoFinanceiraLeite.status == "realizado"
+    ).group_by(MovimentacaoFinanceiraLeite.tipo,
+               MovimentacaoFinanceiraLeite.categoria).all()
+    meses = db.query(
+        func.strftime("%Y-%m", MovimentacaoFinanceiraLeite.data_movimento).label("mes"),
+        MovimentacaoFinanceiraLeite.tipo,
+        func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)
+    ).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id,
+        MovimentacaoFinanceiraLeite.data_movimento >= data_inicio,
+        MovimentacaoFinanceiraLeite.data_movimento <= data_fim,
+        MovimentacaoFinanceiraLeite.status == "realizado"
+    ).group_by("mes", MovimentacaoFinanceiraLeite.tipo).all()
+    serie = {}
+    for mes, tipo, valor in meses:
+        serie.setdefault(mes, {"mes": mes, "receitas": 0.0, "despesas": 0.0})
+        serie[mes]["receitas" if tipo == "receita" else "despesas"] = float(valor)
+    return {
+        "inicio": data_inicio.isoformat(), "fim": data_fim.isoformat(),
+        **totais,
+        "saldo_realizado": totais["receita_realizado"] - totais["despesa_realizado"],
+        "saldo_previsto": totais["receita_previsto"] - totais["despesa_previsto"],
+        "categorias": [{"tipo": t, "categoria": c, "valor": float(v)} for t, c, v in categorias],
+        "serie_mensal": [serie[k] for k in sorted(serie)]
+    }
+
+
 @app.get("/api/financeiro/leite/resumo")
 def resumo_financeiro_leite(fazenda_id: int, inicio: Optional[str] = None,
                             fim: Optional[str] = None,
