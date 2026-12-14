@@ -50,6 +50,19 @@ button:hover{background:#102d4b}.farm{border-top:1px solid #eaecf0;padding:15px 
 <h2>Propriedades cadastradas</h2><div id="fazendas" class="muted">Carregando...</div>
 </section>
 </div>
+
+<section class="card" style="margin-top:18px">
+<h2>Criar usuário da propriedade</h2>
+<p class="muted">Cadastre o acesso individual e vincule-o a uma propriedade. A senha será definida por você e não ficará exposta nesta conversa.</p>
+<form id="userForm">
+<label for="u-nome">Nome</label><input id="u-nome" required maxlength="180" placeholder="Nome do usuário">
+<label for="u-email">E-mail de acesso</label><input id="u-email" type="email" required maxlength="180" placeholder="usuario@exemplo.com">
+<label for="u-fazenda">Propriedade</label><select id="u-fazenda" required><option value="">Selecione a propriedade</option></select>
+<label for="u-papel">Perfil</label><select id="u-papel"><option value="administrador">Administrador da propriedade</option><option value="gerente">Gerente</option><option value="tecnico">Técnico</option><option value="funcionario">Funcionário</option><option value="leitura">Somente leitura</option></select>
+<label for="u-senha">Senha inicial (mínimo 12 caracteres)</label><input id="u-senha" type="password" minlength="12" required autocomplete="new-password">
+<button type="submit">Criar usuário e vincular</button>
+</form><div id="userMsg" role="status"></div>
+</section>
 </main>
 <script src="/static/js/auth.js"></script>
 <script>
@@ -62,11 +75,13 @@ document.getElementById("m-fazendas").textContent=s.fazendas;
 document.getElementById("m-usuarios").textContent=s.usuarios;
 document.getElementById("m-vinculos").textContent=s.vinculos_ativos;
 document.getElementById("m-suporte").textContent=s.acessos_suporte_ativos;
-const box=document.getElementById("fazendas");box.innerHTML="";
+const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});\nconst box=document.getElementById("fazendas");box.innerHTML="";
 if(!f.fazendas.length){box.textContent="Nenhuma propriedade cadastrada.";return;}
 f.fazendas.forEach(x=>{const row=document.createElement("div");row.className="farm";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=x.nome;const sub=document.createElement("div");sub.className="muted";sub.textContent=x.identificador;left.append(strong,sub);const badge=document.createElement("span");badge.className="status";badge.textContent=x.status;row.append(left,badge);box.append(row);});
 }catch(e){document.getElementById("fazendas").textContent=e.message;if(e.message.includes("restrito")){document.getElementById("msg").textContent="Esta conta não possui perfil de administrador da plataforma.";}}}
 document.getElementById("farmForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Salvando...";try{await api("/api/admin/fazendas",{method:"POST",body:JSON.stringify({nome:document.getElementById("nome").value,identificador:document.getElementById("identificador").value})});msg.textContent="Propriedade cadastrada.";e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
+
+document.getElementById("userForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("userMsg");msg.textContent="Criando usuário...";try{const result=await api("/api/admin/usuarios",{method:"POST",body:JSON.stringify({nome:document.getElementById("u-nome").value,email:document.getElementById("u-email").value,senha:document.getElementById("u-senha").value,fazenda_id:Number(document.getElementById("u-fazenda").value),papel:document.getElementById("u-papel").value})});msg.textContent="Usuário criado e vinculado com sucesso: "+result.usuario.email;e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
 document.getElementById("sair").addEventListener("click",e=>{e.preventDefault();sair();});
 carregar();
 </script>
