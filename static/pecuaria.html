@@ -81,13 +81,10 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
  </section>
  <section class="panel" style="margin-top:16px">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Ranking individual de produtividade</h2><span class="sub">Litros registrados por animal no período selecionado</span></div>
-  <div class="table-wrap"><table><thead><tr><th>Posição</th><th>Animal</th><th>Litros no período</th></tr></thead><tbody id="rankingRows"><tr><td colspan="3">Carregando ranking...</td></tr></tbody></table></div>
+  <div id="rankingTop" style="display:grid;gap:8px"></div>
+  <div class="actions" style="margin-top:12px"><button id="toggleRanking" class="secondary" type="button">Mostrar mais</button></div>
+  <div id="rankingFullWrap" class="table-wrap hidden" style="margin-top:12px"><table><thead><tr><th>Posição</th><th>Animal</th><th>Litros no período</th></tr></thead><tbody id="rankingRows"><tr><td colspan="3">Carregando ranking...</td></tr></tbody></table></div>
   <p class="sub" id="rankingNote" style="margin-top:10px">Considera somente registros individuais. A produção coletiva não é rateada entre os animais.</p>
- </section>
- <section class="panel" style="margin-top:16px">
-  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Rebanho individual</h2><button id="addAnimal" class="secondary">Adicionar animal</button></div>
-  <div class="table-wrap"><table><thead><tr><th>Número</th><th>Apelido</th><th>Situação</th><th>Produção hoje</th><th>Idade</th></tr></thead><tbody id="animalRows"></tbody></table></div>
-  <p class="sub" style="margin-top:10px">A produção individual é exibida somente quando houver registro por animal. Registros coletivos não são distribuídos artificialmente.</p>
  </section>
 </div>
 <div id="messageGlobal" role="status"></div>
@@ -116,7 +113,7 @@ async function init(){
  $("collectionType").addEventListener("change",()=>{$("animalField").classList.toggle("hidden",$("collectionType").value!=="individual");});
  $("createHerd").addEventListener("click",createHerd);
  $("saveProduction").addEventListener("click",saveProduction);
- $("addAnimal").addEventListener("click",()=>{window.location.href="/gestao-rebanho";});
+ $("toggleRanking").addEventListener("click",toggleRanking);
  $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");});
 
 
@@ -141,7 +138,7 @@ async function load(){
  $("todayLiters").textContent=Number(data.producao_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1});
  $("chartAnimal").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("animalSelect").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
- $("animalRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||"—")+'</td><td><span class="status">'+statusLabel(a.situacao)+'</span></td><td>'+Number(a.litros_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</td><td>'+(a.idade_dias===null?'—':Math.floor(a.idade_dias/365)+' anos')+'</td></tr>').join("");
+
  const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);await loadChart();
 }
 async function loadChart(){
@@ -159,12 +156,14 @@ async function loadRanking(){
  try{
   const query="fazenda_id="+farmId+"&inicio="+$("chartStart").value+"&fim="+$("chartEnd").value;
   const data=await api("/api/pecuaria/leite/ranking?"+query);
-  const rows=data.ranking||[];
+  const rows=(data.ranking||[]).filter(a=>Number(a.litros_periodo)>0).sort((a,b)=>Number(b.litros_periodo)-Number(a.litros_periodo));
+  $("rankingTop").innerHTML=rows.length?rows.slice(0,5).map((a,i)=>'<div style="display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e5edf1;border-radius:10px;background:#fbfcfd"><strong style="font-size:18px;color:#168451">'+(i+1)+'</strong><strong style="color:#163b63">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</strong><strong>'+Number(a.litros_periodo).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</strong></div>').join(""):'<div class="notice">Ainda não há produção individual registrada neste período.</div>';
   $("rankingRows").innerHTML=rows.length?rows.map((a,i)=>'<tr><td>'+(i+1)+'º</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+Number(a.litros_periodo).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</strong></td></tr>').join(""):'<tr><td colspan="3">Sem registros individuais no período.</td></tr>';
+  $("rankingFullWrap").classList.add("hidden");$("toggleRanking").classList.toggle("hidden",rows.length<=5);$("toggleRanking").textContent="Mostrar mais";
   $("rankingNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Apenas litros efetivamente registrados por animal; produção coletiva excluída.";
  }catch(e){$("rankingRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
-function setCalendarView(view){
+function toggleRanking(){const open=$("rankingFullWrap").classList.toggle("hidden")===false;$("toggleRanking").textContent=open?"Mostrar menos":"Mostrar mais";}\nfunction setCalendarView(view){
  const daily=view==="daily";
  $("calendarDaily").classList.toggle("hidden",!daily);
  $("calendarMonthly").classList.toggle("hidden",daily);
