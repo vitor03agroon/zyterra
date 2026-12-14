@@ -235,64 +235,11 @@ class PerguntaIA(BaseModel):
 # ============================================================
 
 @app.post("/api/auth/register")
-def registrar_usuario(
-    dados: CadastroUsuario,
-    db: Session = Depends(get_db),
-):
-    email = dados.email.strip().lower()
-    nome = dados.nome.strip()
-
-    if not nome:
-        raise HTTPException(
-            status_code=400,
-            detail="Nome é obrigatório",
-        )
-
-    if not email:
-        raise HTTPException(
-            status_code=400,
-            detail="E-mail é obrigatório",
-        )
-
-    if len(dados.senha) < 6:
-        raise HTTPException(
-            status_code=400,
-            detail="A senha deve ter pelo menos 6 caracteres",
-        )
-
-    usuario_existente = (
-        db.query(Usuario)
-        .filter(Usuario.email == email)
-        .first()
+def registrar_usuario(dados: CadastroUsuario):
+    raise HTTPException(
+        status_code=403,
+        detail="O cadastro é realizado pela administração da propriedade. Solicite um convite ao responsável."
     )
-
-    if usuario_existente:
-        raise HTTPException(
-            status_code=409,
-            detail="E-mail já cadastrado",
-        )
-
-    usuario = Usuario(
-        nome=nome,
-        email=email,
-        senha_hash=password_hash.hash(dados.senha),
-        telefone=dados.telefone,
-    )
-
-    db.add(usuario)
-    db.commit()
-    db.refresh(usuario)
-
-    return {
-        "ok": True,
-        "mensagem": "Usuário cadastrado com sucesso",
-        "usuario": {
-            "id": usuario.id,
-            "nome": usuario.nome,
-            "email": usuario.email,
-            "telefone": usuario.telefone,
-        },
-    }
 
 
 @app.post("/api/auth/login")
@@ -341,6 +288,78 @@ def login_usuario(
 
 
 # ============================================================
+
+
+class BootstrapAdmin(BaseModel):
+    token: str
+    nome: str
+    email: str
+    senha: str
+
+
+class CriarUsuarioCliente(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    fazenda_id: int
+    papel: str = "funcionario"
+
+
+@app.post("/api/admin/bootstrap")
+def bootstrap_admin(dados: BootstrapAdmin, db: Session = Depends(get_db)):
+    """
+    Cria o primeiro administrador da plataforma uma única vez.
+    Exige segredo configurado no Render e senha forte definida pelo operador.
+    """
+    import hmac
+    segredo = os.getenv("ZYTERRA_BOOTSTRAP_TOKEN")
+    if not segredo or not hmac.compare_digest(dados.token, segredo):
+        raise HTTPException(status_code=403, detail="Autorização de configuração inválida.")
+    if db.query(AdministradorPlataforma).count() > 0:
+        raise HTTPException(status_code=409, detail="A configuração inicial já foi concluída.")
+    nome, email = dados.nome.strip(), dados.email.strip().lower()
+    if len(dados.senha) < 12:
+        raise HTTPException(status_code=400, detail="A senha administrativa deve ter pelo menos 12 caracteres.")
+    if not nome or not email or db.query(Usuario).filter(Usuario.email == email).first():
+        raise HTTPException(status_code=409, detail="Dados inválidos ou e-mail já cadastrado.")
+    usuario = Usuario(nome=nome, email=email, senha_hash=password_hash.hash(dados.senha))
+    db.add(usuario)
+    db.flush()
+    db.add(AdministradorPlataforma(usuario_id=usuario.id, ativo=1))
+    registrar_auditoria(db, usuario.id, "administrador_inicial_criado",
+                        "administrador_plataforma", usuario.id)
+    db.commit()
+    return {"ok": True, "mensagem": "Administrador ZyTerra criado. Remova o segredo de configuração do Render após o uso."}
+
+
+@app.post("/api/admin/usuarios")
+def admin_criar_usuario(dados: CriarUsuarioCliente,
+                        usuario: Usuario = Depends(obter_usuario_atual),
+                        db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    nome, email = dados.nome.strip(), dados.email.strip().lower()
+    if len(dados.senha) < 12:
+        raise HTTPException(status_code=400, detail="A senha inicial deve ter pelo menos 12 caracteres.")
+    if not nome or not email:
+        raise HTTPException(status_code=400, detail="Nome e e-mail são obrigatórios.")
+    if dados.papel not in {"proprietario", "administrador", "gerente", "tecnico", "funcionario", "leitura"}:
+        raise HTTPException(status_code=400, detail="Papel de acesso inválido.")
+    fazenda = db.query(Fazenda).filter(Fazenda.id == dados.fazenda_id).first()
+    if not fazenda:
+        raise HTTPException(status_code=404, detail="Propriedade não encontrada.")
+    if db.query(Usuario).filter(Usuario.email == email).first():
+        raise HTTPException(status_code=409, detail="E-mail já cadastrado.")
+    novo = Usuario(nome=nome, email=email, senha_hash=password_hash.hash(dados.senha))
+    db.add(novo)
+    db.flush()
+    db.add(VinculoFazenda(fazenda_id=fazenda.id, usuario_id=novo.id,
+                          papel=dados.papel, ativo=1))
+    registrar_auditoria(db, usuario.id, "usuario_criado_e_vinculado",
+                        "usuario", novo.id, fazenda.id, "Papel: " + dados.papel)
+    db.commit()
+    return {"ok": True, "usuario": {"id": novo.id, "nome": novo.nome,
+            "email": novo.email, "papel": dados.papel}}
+
 
 # ============================================================
 # MULTIEMPRESA E CENTRAL ADMINISTRATIVA
