@@ -222,6 +222,7 @@
       if(!response.ok)throw new Error("Não foi possível carregar o vínculo da propriedade.");
       const contexto=await response.json();
       initProductionCalendar(contexto.propriedades||[]);
+      await loadDashboardRecords();
       const propriedade=document.getElementById("propertyName");
       const perfil=document.getElementById("userRole");
       if(contexto.propriedades && contexto.propriedades.length===1){
@@ -362,8 +363,6 @@ let operationSeries=[],operationDays=7;
     const revenue=currentMonthLiters*price;
     output.innerHTML="Estimativa de receita bruta: "+revenue.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+"<small>"+currentMonthLiters.toLocaleString("pt-BR",{maximumFractionDigits:1})+" litros registrados × "+price.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+"/L. Estimativa informativa; não representa pagamento confirmado.</small>";
   });
-  loadDashboardRecords();
-  
   document.getElementById("globalSearch").addEventListener("keydown",function(event){
     if(event.key!=="Enter")return;
     const term=this.value.trim().toLocaleLowerCase("pt-BR");
