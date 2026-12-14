@@ -347,6 +347,30 @@ class FichaAnimalDados(BaseModel):
 # AUTENTICAÇÃO
 # ============================================================
 
+class RedefinirSenhaDados(BaseModel):
+    email: str
+    token: str
+    nova_senha: str
+
+
+@app.post("/api/auth/reset-password")
+def redefinir_senha(dados: RedefinirSenhaDados, db: Session = Depends(get_db)):
+    import hmac
+    segredo = os.getenv("ZYTERRA_PASSWORD_RESET_TOKEN")
+    if not segredo or not hmac.compare_digest(dados.token, segredo):
+        raise HTTPException(status_code=403, detail="Código de recuperação inválido ou expirado.")
+    email = dados.email.strip().lower()
+    if len(dados.nova_senha) < 12:
+        raise HTTPException(status_code=400, detail="A nova senha deve ter pelo menos 12 caracteres.")
+    usuario = db.query(Usuario).filter(Usuario.email == email).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Conta não encontrada para este e-mail.")
+    usuario.senha_hash = password_hash.hash(dados.nova_senha)
+    db.add(usuario)
+    db.commit()
+    return {"ok": True, "mensagem": "Senha redefinida. Remova o código de recuperação das variáveis do Render."}
+
+
 @app.post("/api/auth/register")
 def registrar_usuario(dados: CadastroUsuario):
     raise HTTPException(
