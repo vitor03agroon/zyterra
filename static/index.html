@@ -119,7 +119,12 @@
       </section>
 
 
-      <section class="content-grid">
+      <section class="content-grid" style="margin-top:16px"><article class="panel" style="grid-column:1 / -1">
+<div class="panel-head"><div><h2 class="panel-title">Melhores do rebanho</h2><p class="panel-subtitle">Ranking de produção individual no mês atual</p></div></div>
+<div class="panel-body"><div id="dashboardRankingTop" style="display:grid;gap:8px">Carregando desempenho individual...</div>
+<div style="margin-top:12px"><button id="dashboardRankingMore" class="secondary" type="button" hidden>Saiba mais</button></div>
+<div id="dashboardRankingFull" hidden style="margin-top:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:9px">Posição</th><th style="text-align:left;padding:9px">Animal</th><th style="text-align:right;padding:9px">Produção</th></tr></thead><tbody id="dashboardRankingRows"></tbody></table></div>
+<p id="dashboardRankingNote" class="panel-subtitle" style="margin-top:10px">Somente produção individual registrada; produção coletiva não é rateada.</p></div></article></section><section class="content-grid">
         <article class="panel" style="grid-column:1 / -1">
           <div class="panel-head"><div><h2 class="panel-title">Acompanhamento da operação</h2><p class="panel-subtitle">Indicadores consolidados das áreas de trabalho</p></div></div>
           <div class="panel-body"><div style="height:218px;border-top:1px solid #f0f3f5;padding-top:10px"><div id="operationSummary" style="font-size:11px;color:#71808d;margin:0 0 6px">Carregando registros...</div><canvas id="operationChart" aria-label="Produção de leite consolidada dos últimos sete dias" style="width:100%;height:185px"></canvas></div></div>
@@ -272,11 +277,27 @@
       const totalLitros=(data.serie_7_dias||[]).reduce((sum,item)=>sum+Number(item.litros||0),0);
       document.getElementById("operationSummary").textContent=totalLitros.toLocaleString("pt-BR",{maximumFractionDigits:1})+" litros registrados nos últimos 7 dias";
       drawOperationChart(data.serie_7_dias||[]);
+       if(calendarFarmId)loadDashboardRanking();
     }catch(error){
       document.getElementById("operationSummary").textContent="Não foi possível atualizar os indicadores. "+error.message;
     }
   }
-  function drawOperationChart(items){
+  async function loadDashboardRanking(){
+ const top=document.getElementById("dashboardRankingTop");
+ try{
+  const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),1),iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  const response=await fetch("/api/pecuaria/leite/ranking?"+new URLSearchParams({fazenda_id:String(calendarFarmId),inicio:iso(start),fim:iso(now)}),{headers:{"Authorization":"Bearer "+obterToken()}});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Falha ao consultar ranking.");
+  const rows=(data.ranking||[]).filter(a=>Number(a.litros_periodo)>0).sort((a,b)=>Number(b.litros_periodo)-Number(a.litros_periodo));
+  const safe=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fmt=v=>Number(v).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
+  top.innerHTML=rows.length?rows.slice(0,5).map((a,i)=>'<div style="display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 12px;border:1px solid #e5edf1;border-radius:10px;background:#fbfcfd"><strong style="font-size:18px;color:#168451">'+(i+1)+'</strong><strong style="color:#163b63">Nº '+a.numero+(a.apelido?' — '+safe(a.apelido):'')+'</strong><strong>'+fmt(a.litros_periodo)+'</strong></div>').join(""):'<p class="panel-subtitle">Ainda não há produção individual registrada neste mês.</p>';
+  document.getElementById("dashboardRankingRows").innerHTML=rows.map((a,i)=>'<tr><td style="padding:9px">'+(i+1)+'º</td><td style="padding:9px">Nº '+a.numero+(a.apelido?' — '+safe(a.apelido):'')+'</td><td style="padding:9px;text-align:right"><strong>'+fmt(a.litros_periodo)+'</strong></td></tr>').join("");
+  const more=document.getElementById("dashboardRankingMore");more.hidden=rows.length<=5;more.onclick=()=>{const full=document.getElementById("dashboardRankingFull");full.hidden=!full.hidden;more.textContent=full.hidden?"Saiba mais":"Mostrar menos";};
+  document.getElementById("dashboardRankingNote").textContent="Período: "+iso(start)+" a "+iso(now)+". Apenas litros efetivamente registrados por animal.";
+ }catch(error){top.textContent="Não foi possível carregar o ranking: "+error.message;}
+}
+function drawOperationChart(items){
     const canvas=document.getElementById("operationChart");
     if(!canvas)return;
     const ctx=canvas.getContext("2d");
