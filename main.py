@@ -6,7 +6,7 @@ import json
 import os
 import unicodedata
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -60,13 +60,43 @@ security = HTTPBearer()
 # CORS
 # ============================================================
 
+# Origens externas autorizadas. O acesso normal pela própria URL do ZyTerra
+# não depende de CORS; outras origens devem ser cadastradas em CORS_ORIGINS.
+CORS_ORIGINS = [
+    origem.strip().rstrip("/")
+    for origem in os.getenv(
+        "CORS_ORIGINS",
+        "https://zyterra-1.onrender.com"
+    ).split(",")
+    if origem.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
 )
+
+
+@app.middleware("http")
+async def cabecalhos_seguranca(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()"
+    )
+    if request.url.scheme == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 
 # ============================================================
@@ -863,7 +893,22 @@ def status():
 # ============================================================
 
 @app.post("/api/ia/pecuaria")
-def ia_pecuaria(data: PerguntaIA):
+def ia_pecuaria(
+    data: PerguntaIA,
+    usuario: Usuario = Depends(obter_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    # A orientação educativa também exige uma conta vinculada a uma propriedade ativa.
+    vinculo_ativo = db.query(VinculoFazenda).filter(
+        VinculoFazenda.usuario_id == usuario.id,
+        VinculoFazenda.ativo == 1,
+    ).first()
+    if not vinculo_ativo:
+        raise HTTPException(
+            status_code=403,
+            detail="Seu usuário não possui vínculo ativo com uma propriedade."
+        )
+
     pergunta = normalizar(data.pergunta)
 
     categoria = "Orientação Geral"
