@@ -17,7 +17,10 @@ from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
 from database.database import Base, engine, get_db
-from database.models import (\n    Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,\n    AcessoSuporte, RegistroAuditoria,\n)
+from database.models import (
+    Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,
+    AcessoSuporte, RegistroAuditoria,
+)
 
 
 # ============================================================
@@ -278,7 +281,10 @@ def login_usuario(
         "ok": True,
         "access_token": token,
         "token_type": "bearer",
-        "is_platform_admin": db.query(AdministradorPlataforma).filter(\n            AdministradorPlataforma.usuario_id == usuario.id,\n            AdministradorPlataforma.ativo == 1\n        ).first() is not None,\n        "usuario": {
+        "is_platform_admin": db.query(AdministradorPlataforma).filter(
+            AdministradorPlataforma.usuario_id == usuario.id,
+            AdministradorPlataforma.ativo == 1
+        ).first() is not None,\n        "usuario": {
             "id": usuario.id,
             "nome": usuario.nome,
             "email": usuario.email,
