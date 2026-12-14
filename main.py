@@ -983,6 +983,11 @@ def pecuaria():
     return file_response("pecuaria.html")
 
 
+@app.get("/gestao-rebanho", response_class=HTMLResponse)
+def gestao_rebanho():
+    return file_response("gestao_rebanho.html")
+
+
 @app.get("/animais", response_class=HTMLResponse)
 def animais():
     return file_response("animais.html")
