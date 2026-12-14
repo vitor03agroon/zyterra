@@ -25,6 +25,7 @@
     max-width: 700px;
   }
 </style>
+  <link rel="stylesheet" href="/static/zyterra-theme.css">
 </head>
 
 <body>
@@ -43,5 +44,6 @@ fetch("/static/layout/sidebar.html")
   .then(html => document.body.insertAdjacentHTML("afterbegin", html));
 </script>
 
+  <script src="/static/js/navigation.js" defer></script>
 </body>
 </html>

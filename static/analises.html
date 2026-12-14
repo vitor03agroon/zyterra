@@ -76,22 +76,23 @@
             border-radius: 8px;
         }
     </style>
+  <link rel="stylesheet" href="/static/zyterra-theme.css">
 </head>
 
 <body>
 
-<header>📊 ZyTerra – Análises de Solo</header>
+<header> ZyTerra – Análises de Solo</header>
 
 <div class="container">
 
     <h2>Selecionar Cultura</h2>
     <select id="cultura">
-        <option value="milho">🌽 Milho</option>
-        <option value="soja">🌱 Soja</option>
-        <option value="feijao">🫘 Feijão</option>
-        <option value="cana">🍃 Cana-de-açúcar</option>
-        <option value="cafe">☕ Café</option>
-        <option value="hortalicas">🥬 Hortaliças</option>
+        <option value="milho"> Milho</option>
+        <option value="soja"> Soja</option>
+        <option value="feijao"> Feijão</option>
+        <option value="cana"> Cana-de-açúcar</option>
+        <option value="cafe"> Café</option>
+        <option value="hortalicas"> Hortaliças</option>
     </select>
 
     <h2>Inserir Parâmetros</h2>
@@ -181,7 +182,7 @@ function gerar(){
     };
 
     let resumo = `
-        <h2>📌 Cultura: ${cultura.toUpperCase()}</h2>
+        <h2> Cultura: ${cultura.toUpperCase()}</h2>
         <b>Resultado inicial:</b><br>
     `;
 
@@ -246,14 +247,14 @@ function iaCalagem(real, ideal, ctc = 10) {
     let necessidade = (delta * ctc * 0.5).toFixed(1);
 
     return `
-        <b>⚙ Calagem:</b><br>
+        <b> Calagem:</b><br>
         Aplicar <b>${necessidade} ton/ha</b> de calcário PRNT 90%.<br><br>
     `;
 }
 
 function iaGessagem(real, ideal) {
     if (real.ca >= ideal.ca && real.mg >= ideal.mg) return "";
-    let out = "<b>⚙ Gessagem:</b><br>";
+    let out = "<b> Gessagem:</b><br>";
     out += "• 1,0–1,5 ton/ha de gesso agrícola.<br>";
     if (real.ca < ideal.ca) out += "• Cálcio baixo.<br>";
     if (real.mg < ideal.mg) out += "• Magnésio baixo (use calcário dolomítico).<br>";
@@ -261,7 +262,7 @@ function iaGessagem(real, ideal) {
 }
 
 function iaAdubacao(real, ideal, cultura) {
-    let out = "<b>📦 Adubação NPK:</b><br>";
+    let out = "<b> Adubação NPK:</b><br>";
 
     if (real.p < ideal.p * 0.8)
         out += "• MAP/SFS (80–120 kg/ha P₂O₅).<br>";
@@ -300,13 +301,13 @@ function iaAlertas(real) {
 
     if (lista.length === 0) return "";
     
-    let out = "<b>⚠ Alertas:</b><br>";
+    let out = "<b> Alertas:</b><br>";
     lista.forEach(a => out += "• " + a + "<br>");
     return out + "<br>";
 }
 
 function iaLaudoCompleto(cultura, real, ideal) {
-    let html = `<hr><h2>🤖 IA – Laudo Agronômico</h2>`;
+    let html = `<hr><h2> IA – Laudo Agronômico</h2>`;
     html += iaAlertas(real);
     html += iaCalagem(real, ideal, real.ctc);
     html += iaGessagem(real, ideal);
@@ -322,5 +323,6 @@ function iaLaudoCompleto(cultura, real, ideal) {
 
 </script>
 
+  <script src="/static/js/navigation.js" defer></script>
 </body>
 </html>

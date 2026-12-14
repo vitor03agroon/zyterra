@@ -53,43 +53,44 @@
     color: #123456;
   }
 </style>
+  <link rel="stylesheet" href="/static/zyterra-theme.css">
 </head>
 
 <body>
 
 <div class="main">
-  <h1>🧪 Insumos Agrícolas</h1>
+  <h1> Insumos Agrícolas</h1>
   <p>Selecione uma categoria para visualizar os produtos disponíveis</p>
 
   <div class="grid">
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=herbicidas'">
-      <div class="icon">🌾</div>
+      <div class="icon"></div>
       <div class="label">Herbicidas</div>
     </div>
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=inseticidas'">
-      <div class="icon">🐛</div>
+      <div class="icon"></div>
       <div class="label">Inseticidas</div>
     </div>
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=fungicidas'">
-      <div class="icon">🍄</div>
+      <div class="icon"></div>
       <div class="label">Fungicidas</div>
     </div>
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=fertilizantes'">
-      <div class="icon">🌱</div>
+      <div class="icon"></div>
       <div class="label">Fertilizantes</div>
     </div>
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=adjuvantes'">
-      <div class="icon">🧴</div>
+      <div class="icon"></div>
       <div class="label">Adjuvantes</div>
     </div>
 
     <div class="card" onclick="location.href='/insumos/lista?categoria=nutricao_foliar'">
-      <div class="icon">💧</div>
+      <div class="icon"></div>
       <div class="label">Nutrição foliar</div>
     </div>
 
@@ -104,5 +105,6 @@ fetch("/static/layout/sidebar.html")
   });
 </script>
 
+  <script src="/static/js/navigation.js" defer></script>
 </body>
 </html>
