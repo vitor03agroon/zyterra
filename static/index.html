@@ -53,8 +53,9 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Dashboard
       </a>
       <a class="nav-link" href="/analises">
-        <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg>Análises
+        <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg>Análise Financeira
       </a>
+      <a class="nav-link" href="/simulador"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 4h3v3"/></svg>Simulador</a>
       <a class="nav-link" href="/pecuaria">
         <svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg>Pecuária
       </a>
@@ -177,15 +178,7 @@
                 <a href="https://www.piracanjuba.com.br/lei-de-precificacao-do-leite" target="_blank" rel="noopener noreferrer"><strong>Piracanjuba</strong><span>Fatores de formação do preço</span><em>Ver critérios ↗</em></a>
               </div>
               <p class="market-note">Referências de mercado não equivalem necessariamente ao preço recebido pela fazenda. Volume, qualidade, frete e critérios do laticínio podem alterar o pagamento.</p>
-              <div class="market-simulator">
-                <strong class="market-simulator-title">Simular receita bruta do mês</strong>
-                <span class="market-simulator-help">Informe o preço por litro negociado com seu laticínio. A estimativa usa a produção registrada no mês e não lança valores no financeiro.</span>
-                <div class="market-simulator-controls">
-                  <label class="market-simulator-field" for="milkPriceInput">Preço recebido (R$/L)<input id="milkPriceInput" type="number" min="0.01" max="1000" step="0.01" inputmode="decimal" placeholder="Ex.: 2,50"></label>
-                  <button id="calculateMilkRevenue" class="market-simulator-button" type="button">Calcular estimativa</button>
-                </div>
-                <div id="milkRevenueEstimate" class="market-simulator-result" aria-live="polite">Informe o preço por litro para estimar a receita.</div>
-              </div>
+              <p class="market-note"><a href="/simulador" style="color:#168451;font-weight:700">Abrir Simulador de receita</a> · Faça projeções sem misturar estimativas aos lançamentos realizados.</p>
             </div>
           </div>
         </article>
@@ -205,7 +198,7 @@
             <div><div class="metric-label">Receitas</div><div class="metric-value" id="financeIncome">—</div></div>
             <div><div class="metric-label">Despesas</div><div class="metric-value" id="financeExpense">—</div></div>
             <div><div class="metric-label">Saldo</div><div class="metric-value" id="financeBalance">—</div></div>
-          </div><p class="panel-subtitle"><a href="/static/financeiro_leite.html" style="color:#168451;font-weight:700">Abrir financeiro rural</a> · <a href="/static/manejo_leite.html" style="color:#168451;font-weight:700">Manejo e inteligência</a></p></div>
+          </div><p class="panel-subtitle"><a href="/analises" style="color:#168451;font-weight:700">Abrir Análise Financeira</a> · <a href="/static/manejo_leite.html" style="color:#168451;font-weight:700">Manejo e inteligência</a></p></div>
         </article>
       </section>
       <footer class="footer">ZYTERRA · INTELIGÊNCIA ESTRATÉGICA RURAL</footer>
