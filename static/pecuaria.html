@@ -158,8 +158,7 @@ async function loadRanking(){
   const days=Math.max(1,Math.round((new Date($("chartEnd").value+"T12:00:00")-new Date($("chartStart").value+"T12:00:00"))/86400000)+1);
   $("animalAverageRows").innerHTML=rows.map(a=>'<tr><td>'+a.numero+'</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+(Number(a.litros_periodo)/days).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:2})+' L/dia</strong></td></tr>').join("")||'<tr><td colspan="3">Nenhum animal cadastrado.</td></tr>';
   $("animalAverageNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Média por dia corrido; somente registros individuais. Produção coletiva excluída.";
-  $("rankingNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Apenas litros efetivamente registrados por animal; produção coletiva excluída.";
- }catch(e){$("rankingRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
+ }catch(e){$("animalAverageRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
 function setCalendarView(view){
  const daily=view==="daily";
