@@ -106,6 +106,11 @@ a{color:#168451;font-weight:700;text-decoration:none}
   <div id="historyResult" class="muted" style="margin-top:12px">Selecione um animal para consultar as movimentações e mudanças de situação.</div>
  </article>
 </section>
+<section class="panel" style="margin:16px 0">
+ <div class="section-title"><div><h2>Animais cadastrados</h2><p class="sub">Consulte e organize o cadastro individual da propriedade.</p></div><button id="addAnimal">Adicionar animal</button></div>
+ <div class="table-wrap"><table><thead><tr><th>Número</th><th>Nome / apelido</th><th>Situação</th><th>Produção hoje</th><th>Idade</th></tr></thead><tbody id="animalRows"></tbody></table></div>
+ <p class="muted" style="margin-top:10px">A produção individual é exibida somente quando houver registro por animal. Registros coletivos não são distribuídos artificialmente.</p>
+</section>
 <section class="panel" style="margin-top:16px">
  <h2>Lotes cadastrados</h2>
  <div class="table-wrap"><table><thead><tr><th>Lote</th><th>Categoria</th><th>Animais vinculados</th><th>Descrição</th></tr></thead><tbody id="lotRows"></tbody></table></div>
@@ -119,12 +124,13 @@ const token=()=>obterToken();
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Não foi possível concluir a operação.");return d;}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function say(s){$("message").textContent=s;}
-function animalOptions(){return animals.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");}
+function statusLabel(v){return ({em_lactacao:"Em lactação",seca_apartada:"Seca / apartada",novilha:"Novilha",bezerra:"Bezerra",outro:"Outro"})[v]||v||"—";}\nfunction animalOptions(){return animals.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");}
 async function load(){
  const [ctx,summary,lotData]=await Promise.all([api("/api/contexto"),api("/api/pecuaria/leite/resumo?fazenda_id="+farmId),api("/api/pecuaria/leite/lotes?fazenda_id="+farmId)]);
  animals=summary.animais||[];lots=lotData.lotes||[];
  const options=animalOptions();["animal","statusAnimal","historyAnimal","profileAnimal"].forEach(id=>$(id).innerHTML=options||'<option value="">Nenhum animal cadastrado</option>');
  $("targetLot").innerHTML=lots.map(l=>'<option value="'+l.id+'">'+esc(l.nome)+'</option>').join("")||'<option value="">Crie um lote primeiro</option>';
+ $("animalRows").innerHTML=animals.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||"—")+'</td><td>'+esc(statusLabel(a.situacao))+'</td><td>'+Number(a.litros_hoje||0).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</td><td>'+(a.idade_dias===null?'—':Math.floor(a.idade_dias/365)+' anos')+'</td></tr>').join("")||'<tr><td colspan="5">Nenhum animal cadastrado.</td></tr>';
  $("lotRows").innerHTML=lots.map(l=>'<tr><td>'+esc(l.nome)+'</td><td>'+esc(l.categoria)+'</td><td>'+l.quantidade_animais+'</td><td>'+esc(l.descricao||"—")+'</td></tr>').join("")||'<tr><td colspan="4">Nenhum lote cadastrado.</td></tr>';
 }
 async function init(){
@@ -132,12 +138,18 @@ async function init(){
  $("farm").innerHTML=farms.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join("");farmId=Number($("farm").value);
  const today=new Date().toISOString().slice(0,10);$("moveDate").value=today;$("statusDate").value=today;
  $("farm").addEventListener("change",async()=>{farmId=Number($("farm").value);try{await load();}catch(e){say(e.message);}});
- $("createLot").addEventListener("click",createLot);$("moveAnimal").addEventListener("click",moveAnimal);$("updateStatus").addEventListener("click",updateStatus);$("loadHistory").addEventListener("click",loadHistory);
+ $("addAnimal").addEventListener("click",addAnimal);\n $("createLot").addEventListener("click",createLot);$("moveAnimal").addEventListener("click",moveAnimal);$("updateStatus").addEventListener("click",updateStatus);$("loadHistory").addEventListener("click",loadHistory);
  await load();
  $("profileAnimal").addEventListener("change",loadProfile);
  $("saveProfile").addEventListener("click",saveProfile);
  $("loadProfile").addEventListener("click",loadProfile);
  $("profileBirth").addEventListener("change",updateAge);
+}
+async function addAnimal(){
+ const apelido=prompt("Apelido do animal (opcional):");if(apelido===null)return;
+ const nascimento=prompt("Data de nascimento (AAAA-MM-DD), se souber:");
+ const situacao=prompt("Situação: em_lactacao, seca_apartada, novilha, bezerra ou outro","em_lactacao");
+ try{const r=await api("/api/pecuaria/leite/animais?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({apelido,data_nascimento:nascimento||null,situacao:situacao||"em_lactacao"})});say("Animal Nº "+r.animal.numero+" cadastrado.");await load();}catch(e){say(e.message);}
 }
 async function createLot(){try{const data={nome:$("lotName").value,categoria:$("lotCategory").value,descricao:$("lotDescription").value};await api("/api/pecuaria/leite/lotes?fazenda_id="+farmId,{method:"POST",body:JSON.stringify(data)});$("lotName").value="";$("lotDescription").value="";say("Lote criado.");await load();}catch(e){say(e.message);}}
 async function moveAnimal(){try{await api("/api/pecuaria/leite/animais/"+$("animal").value+"/lote?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({lote_id:Number($("targetLot").value),data:$("moveDate").value,observacao:$("moveNote").value})});$("moveNote").value="";say("Movimentação registrada.");await load();}catch(e){say(e.message);}}
