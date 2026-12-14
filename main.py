@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from database.database import Base, engine, get_db
 from database.models import (
     Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,
-    AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,\n    LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento,
+    AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
+    LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento, FichaAnimalLeite,
 )
 
 
@@ -293,6 +294,21 @@ class AtualizarSituacaoAnimal(BaseModel):
     situacao: str
     data_inicio: Optional[str] = None
     motivo: Optional[str] = None
+
+class FichaAnimalDados(BaseModel):
+    apelido: Optional[str] = None
+    data_nascimento: Optional[str] = None
+    situacao: str = "em_lactacao"
+    sexo: Optional[str] = None
+    raca: Optional[str] = None
+    identificador_externo: Optional[str] = None
+    tipo_identificador: Optional[str] = None
+    origem: Optional[str] = None
+    data_entrada: Optional[str] = None
+    nome_pai: Optional[str] = None
+    nome_mae: Optional[str] = None
+    peso_kg: Optional[float] = None
+    observacoes: Optional[str] = None
 
 
 
@@ -1316,6 +1332,134 @@ def historico_animal_leite(animal_id: int, fazenda_id: int,
                        "data_inicio": e.data_inicio.isoformat(), "motivo": e.motivo}
                       for e in situacoes]
     }
+
+
+
+# ============================================================
+# FICHA COMPLETA DO ANIMAL — CADASTRO E CONSULTA INTEGRADOS
+# ============================================================
+
+def _parse_data_opcional(valor, campo):
+    if not valor:
+        return None
+    from datetime import date
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Data inválida no campo {campo}.")
+
+
+@app.get("/api/pecuaria/leite/animais/{animal_id}/ficha")
+def obter_ficha_animal(animal_id: int, fazenda_id: int,
+                       usuario: Usuario = Depends(obter_usuario_atual),
+                       db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    animal = db.query(AnimalLeite).filter(
+        AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id
+    ).first()
+    if not animal:
+        raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    ficha = db.query(FichaAnimalLeite).filter(
+        FichaAnimalLeite.animal_id == animal_id,
+        FichaAnimalLeite.fazenda_id == fazenda_id
+    ).first()
+    lote_atual = db.query(AnimalLoteEvento, LoteRebanho).join(
+        LoteRebanho, LoteRebanho.id == AnimalLoteEvento.lote_id
+    ).filter(AnimalLoteEvento.animal_id == animal_id,
+             AnimalLoteEvento.fazenda_id == fazenda_id,
+             AnimalLoteEvento.data_saida.is_(None)).first()
+    litros_total = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id,
+        ProducaoLeite.animal_id == animal_id
+    ).scalar()
+    litros_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id,
+        ProducaoLeite.animal_id == animal_id,
+        ProducaoLeite.data_producao == datetime.utcnow().date()
+    ).scalar()
+    nascimento = animal.data_nascimento
+    idade_dias = (datetime.utcnow().date() - nascimento).days if nascimento else None
+    return {
+        "animal": {
+            "id": animal.id, "numero": animal.numero, "apelido": animal.apelido,
+            "data_nascimento": nascimento.isoformat() if nascimento else None,
+            "idade_dias": idade_dias, "situacao": animal.situacao, "ativo": bool(animal.ativo)
+        },
+        "ficha": {
+            "sexo": ficha.sexo if ficha else None,
+            "raca": ficha.raca if ficha else None,
+            "identificador_externo": ficha.identificador_externo if ficha else None,
+            "tipo_identificador": ficha.tipo_identificador if ficha else None,
+            "origem": ficha.origem if ficha else None,
+            "data_entrada": ficha.data_entrada.isoformat() if ficha and ficha.data_entrada else None,
+            "nome_pai": ficha.nome_pai if ficha else None,
+            "nome_mae": ficha.nome_mae if ficha else None,
+            "peso_kg": ficha.peso_kg if ficha else None,
+            "observacoes": ficha.observacoes if ficha else None,
+            "completa": bool(ficha and ficha.sexo and ficha.raca)
+        },
+        "lote_atual": lote_atual[1].nome if lote_atual else None,
+        "producao": {"litros_hoje": float(litros_hoje or 0),
+                     "litros_acumulados_registrados": float(litros_total or 0)}
+    }
+
+
+@app.post("/api/pecuaria/leite/animais/{animal_id}/ficha")
+def salvar_ficha_animal(animal_id: int, dados: FichaAnimalDados, fazenda_id: int,
+                        usuario: Usuario = Depends(obter_usuario_atual),
+                        db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    animal = db.query(AnimalLeite).filter(
+        AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id,
+        AnimalLeite.ativo == 1
+    ).first()
+    if not animal:
+        raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    situacoes = {"em_lactacao", "seca_apartada", "novilha", "bezerra", "outro"}
+    if dados.situacao not in situacoes:
+        raise HTTPException(status_code=400, detail="Situação produtiva inválida.")
+    nascimento = _parse_data_opcional(dados.data_nascimento, "data de nascimento")
+    entrada = _parse_data_opcional(dados.data_entrada, "data de entrada")
+    if nascimento and nascimento > datetime.utcnow().date():
+        raise HTTPException(status_code=400, detail="Nascimento não pode estar no futuro.")
+    if entrada and entrada > datetime.utcnow().date():
+        raise HTTPException(status_code=400, detail="Data de entrada não pode estar no futuro.")
+    if dados.peso_kg is not None and not (0 < dados.peso_kg <= 2000):
+        raise HTTPException(status_code=400, detail="Informe um peso válido em kg.")
+    if dados.sexo and dados.sexo not in {"femea", "macho", "nao_informado"}:
+        raise HTTPException(status_code=400, detail="Sexo inválido.")
+    if dados.origem and dados.origem not in {"nascimento", "compra", "transferencia", "outro"}:
+        raise HTTPException(status_code=400, detail="Origem inválida.")
+    if dados.tipo_identificador and dados.tipo_identificador not in {"brinco", "eletronico", "tatuagem", "outro"}:
+        raise HTTPException(status_code=400, detail="Tipo de identificador inválido.")
+    animal.apelido = (dados.apelido or "").strip() or None
+    animal.data_nascimento = nascimento
+    if animal.situacao != dados.situacao:
+        db.add(SituacaoAnimalEvento(
+            fazenda_id=fazenda_id, animal_id=animal_id,
+            situacao_anterior=animal.situacao, situacao_nova=dados.situacao,
+            data_inicio=datetime.utcnow().date(), motivo="Atualização pela ficha cadastral",
+            registrado_por=usuario.id
+        ))
+        animal.situacao = dados.situacao
+    ficha = db.query(FichaAnimalLeite).filter(
+        FichaAnimalLeite.animal_id == animal_id,
+        FichaAnimalLeite.fazenda_id == fazenda_id
+    ).first()
+    if not ficha:
+        ficha = FichaAnimalLeite(fazenda_id=fazenda_id, animal_id=animal_id)
+        db.add(ficha)
+    for campo in ("sexo", "raca", "identificador_externo", "tipo_identificador",
+                  "origem", "nome_pai", "nome_mae", "observacoes"):
+        valor = getattr(dados, campo)
+        setattr(ficha, campo, (valor or "").strip() or None)
+    ficha.data_entrada = entrada
+    ficha.peso_kg = dados.peso_kg
+    registrar_auditoria(db, usuario.id, "ficha_animal_atualizada", "animal_leite",
+                        animal_id, fazenda_id, "Ficha zootécnica atualizada.")
+    db.commit()
+    return {"ok": True, "mensagem": "Ficha do animal salva e conectada ao rebanho."}
 
 
 # ============================================================
