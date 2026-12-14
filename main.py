@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from database.database import Base, engine, get_db
 from database.models import (
     Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,
-    AcessoSuporte, RegistroAuditoria,
+    AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
 )
 
 
@@ -261,6 +261,24 @@ class AtualizarPerfil(BaseModel):
 
 class PerguntaIA(BaseModel):
     pergunta: str
+
+
+class CadastroInicialRebanho(BaseModel):
+    quantidade: int
+
+class NovoAnimalLeite(BaseModel):
+    apelido: Optional[str] = None
+    data_nascimento: Optional[str] = None
+    situacao: str = "em_lactacao"
+
+class RegistroProducaoLeite(BaseModel):
+    animal_id: Optional[int] = None
+    tipo_coleta: str = "individual"
+    data_producao: str
+    sessao: str
+    litros: float
+    observacao: Optional[str] = None
+
 
 
 # ============================================================
@@ -929,6 +947,139 @@ def plantas_daninhas():
 @app.get("/planta-detalhe", response_class=HTMLResponse)
 def planta_detalhe():
     return file_response("planta_detalhe.html")
+
+
+
+
+# ============================================================
+# PRODUÇÃO LEITEIRA — PRIMEIRA ENTREGA FUNCIONAL
+# ============================================================
+
+def validar_acesso_leite(usuario, fazenda_id, db, escrita=False):
+    vinculo = exigir_vinculo_fazenda(usuario, fazenda_id, db)
+    if escrita and vinculo.papel == "leitura":
+        raise HTTPException(status_code=403, detail="Seu perfil possui somente permissão de leitura.")
+    return vinculo
+
+
+@app.get("/api/pecuaria/leite/resumo")
+def resumo_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual),
+                 db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    hoje = datetime.utcnow().date()
+    animais = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id,
+                                            AnimalLeite.ativo == 1).all()
+    total_lactacao = sum(1 for a in animais if a.situacao == "em_lactacao")
+    total_secas = sum(1 for a in animais if a.situacao == "seca_apartada")
+    producao_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje).scalar()
+    dias = []
+    for i in range(6, -1, -1):
+        dia = hoje - timedelta(days=i)
+        litros = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+            ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == dia).scalar()
+        dias.append({"data": dia.isoformat(), "litros": float(litros or 0)})
+    individuais = db.query(ProducaoLeite.animal_id, func.sum(ProducaoLeite.litros)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje,
+        ProducaoLeite.animal_id.isnot(None)).group_by(ProducaoLeite.animal_id).all()
+    mapa = {int(aid): float(litros or 0) for aid, litros in individuais}
+    lista = []
+    for a in animais:
+        lista.append({"id": a.id, "numero": a.numero, "apelido": a.apelido,
+                      "situacao": a.situacao, "litros_hoje": mapa.get(a.id, 0),
+                      "idade_dias": (hoje - a.data_nascimento).days if a.data_nascimento else None})
+    return {"ok": True, "total_animais": len(animais), "em_lactacao": total_lactacao,
+            "secas_apartadas": total_sec as, "producao_hoje": float(producao_hoje or 0),
+            "serie_7_dias": dias, "animais": lista}
+
+
+@app.post("/api/pecuaria/leite/rebanho/inicial")
+def cadastrar_rebanho_inicial(dados: CadastroInicialRebanho,
+                              fazenda_id: int,
+                              usuario: Usuario = Depends(obter_usuario_atual),
+                              db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    if dados.quantidade < 1 or dados.quantidade > 5000:
+        raise HTTPException(status_code=400, detail="Informe uma quantidade entre 1 e 5.000 animais.")
+    existente = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id,
+                                              AnimalLeite.ativo == 1).count()
+    if existente:
+        raise HTTPException(status_code=409, detail="O rebanho já possui animais cadastrados. Use a opção de adicionar animais.")
+    for numero in range(1, dados.quantidade + 1):
+        db.add(AnimalLeite(fazenda_id=fazenda_id, numero=numero))
+    registrar_auditoria(db, usuario.id, "rebanho_leiteiro_inicializado", "animais_leite",
+                        None, fazenda_id, f"Quantidade inicial: {dados.quantidade}")
+    db.commit()
+    return {"ok": True, "quantidade_criada": dados.quantidade}
+
+
+@app.post("/api/pecuaria/leite/animais")
+def adicionar_animal_leite(dados: NovoAnimalLeite, fazenda_id: int,
+                           usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    situacoes = {"em_lactacao", "seca_apartada", "novilha", "bezerra", "outro"}
+    if dados.situacao not in situacoes:
+        raise HTTPException(status_code=400, detail="Situação produtiva inválida.")
+    from datetime import date
+    nascimento = None
+    if dados.data_nascimento:
+        try:
+            nascimento = date.fromisoformat(dados.data_nascimento)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Data de nascimento inválida.")
+        if nascimento > date.today():
+            raise HTTPException(status_code=400, detail="A data de nascimento não pode estar no futuro.")
+    ultimo = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id).order_by(
+        AnimalLeite.numero.desc()).first()
+    numero = (ultimo.numero if ultimo else 0) + 1
+    animal = AnimalLeite(fazenda_id=fazenda_id, numero=numero,
+                         apelido=(dados.apelido or "").strip() or None,
+                         data_nascimento=nascimento, situacao=dados.situacao)
+    db.add(animal)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "animal_leite_cadastrado", "animal_leite",
+                        animal.id, fazenda_id, f"Número {numero}")
+    db.commit()
+    return {"ok": True, "animal": {"id": animal.id, "numero": animal.numero,
+            "apelido": animal.apelido, "situacao": animal.situacao}}
+
+
+@app.post("/api/pecuaria/leite/producao")
+def registrar_producao_leite(dados: RegistroProducaoLeite, fazenda_id: int,
+                             usuario: Usuario = Depends(obter_usuario_atual),
+                             db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    from datetime import date
+    if dados.tipo_coleta not in {"individual", "lote"}:
+        raise HTTPException(status_code=400, detail="Tipo de coleta inválido.")
+    if dados.sessao not in {"manha", "tarde", "noite", "unica"}:
+        raise HTTPException(status_code=400, detail="Sessão de ordenha inválida.")
+    if dados.litros <= 0 or dados.litros > 10000:
+        raise HTTPException(status_code=400, detail="Informe um volume válido em litros.")
+    try:
+        dia = date.fromisoformat(dados.data_producao)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data de produção inválida.")
+    animal_id = dados.animal_id
+    if dados.tipo_coleta == "individual":
+        animal = db.query(AnimalLeite).filter(AnimalLeite.id == animal_id,
+                    AnimalLeite.fazenda_id == fazenda_id, AnimalLeite.ativo == 1).first()
+        if not animal:
+            raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    elif animal_id is not None:
+        raise HTTPException(status_code=400, detail="Registro coletivo não pode apontar para um animal.")
+    registro = ProducaoLeite(fazenda_id=fazenda_id, animal_id=animal_id,
+        tipo_coleta=dados.tipo_coleta, data_producao=dia, sessao=dados.sessao,
+        litros=dados.litros, registrado_por=usuario.id,
+        observacao=(dados.observacao or "").strip() or None)
+    db.add(registro)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "producao_leite_registrada", "producao_leite",
+                        registro.id, fazenda_id, f"{dados.tipo_coleta}: {dados.litros} L")
+    db.commit()
+    return {"ok": True, "registro_id": registro.id}
 
 
 # ============================================================
