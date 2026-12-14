@@ -134,3 +134,10 @@ hr{border:0;border-top:1px solid var(--zy-line);margin:22px 0}
 @media(max-width:900px){.zy-global-nav{gap:10px;align-items:flex-start;flex-wrap:wrap}
  .zy-global-nav nav{order:3;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}
  .zy-global-nav nav a{white-space:nowrap}.zy-profile-link{margin-left:auto}}
+
+
+/* Cabeçalho compacto das páginas internas */
+.zy-back-link{display:inline-flex;align-items:center;gap:7px;margin:0 0 18px;padding:8px 12px;
+ border:1px solid var(--zy-line);border-radius:8px;background:#fff;color:var(--zy-blue);
+ font-size:13px;font-weight:650;text-decoration:none}
+.zy-back-link:hover{border-color:var(--zy-green);background:var(--zy-green-soft)}
