@@ -319,3 +319,31 @@ O histórico permitirá comparar períodos antes/depois de uma mudança e observ
 - A situação “em lactação” ou “seca/apartada” deve ter histórico temporal, não ser apenas um campo que apaga a situação anterior.
 - Toda alteração de suplemento, capim e piquete precisa de data de vigência para permitir comparações históricas.
 - A cotação semanal precisa mostrar fonte, data e região; sem fonte adequada, mostrar indisponibilidade em vez de fabricar um número.
+
+
+## 16. Fontes de referência para cotação do leite
+
+Fontes indicadas para a primeira versão do painel de mercado:
+
+1. **Notícias Agrícolas / Cepea-Esalq — Leite ao produtor (R$/litro):** https://www.noticiasagricolas.com.br/cotacoes/leite/leite-precos-ao-produtor-cepea-rs-litro  
+   - Referência por estado e Brasil, com data de fechamento e variação.
+   - Usar como série de referência do preço ao produtor; exibir a data de fechamento e a fonte Cepea/Esalq.
+2. **Agrolink — Leite 1L em Goiás:** https://www.agrolink.com.br/cotacoes/leite-1l/go  
+   - Exibe praças em Goiás, incluindo Catalão, Goiânia e Rio Verde, com preço, variação e datas de atualização.
+   - Quando disponível, priorizar a praça mais próxima da fazenda; exibir cidade/praça e período.
+3. **Scot Consultoria — Cotações do leite:** https://www.scotconsultoria.com.br/cotacoes/leite-cotacoes/  
+   - Referência regional com faixas mínimas/máximas e médias; a página identifica mês de pagamento e mês de produção de referência.
+   - Exibir região, padrão/qualidade, faixa ou média e período de referência. Não converter faixa em preço único sem explicitar o cálculo.
+4. **Piracanjuba — Lei 12.669 e fatores de precificação:** https://www.piracanjuba.com.br/lei-de-precificacao-do-leite  
+   - Referência explicativa de composição de preço: preço base, adicionais regionais, distância, escala, gordura, proteína, CBT, CCS e outros critérios.
+   - Usar como exemplo de transparência na composição do preço; não generalizar a tabela de uma indústria como regra de todos os laticínios.
+
+### 16.1 Regras para comparar fontes
+- Não misturar cotação de mercado, preço de referência estatístico e preço efetivamente pago por um laticínio como se fossem a mesma medida.
+- Toda observação deve guardar: fonte, URL, data/hora da coleta, data de publicação/fechamento, período de produção/pagamento, praça/região, unidade, valor ou faixa, padrão de qualidade e metodologia quando informados.
+- Agrolink pode apresentar praças e atualização diária; Scot pode apresentar referência mensal/regional; Notícias Agrícolas reproduz série Cepea/Esalq com fechamento. Mostrar a periodicidade de cada fonte e não forçar comparação semanal quando a fonte não publica semanalmente.
+- Exibir separadamente: **referência estadual**, **referência da praça**, **faixa regional** e **preço efetivo recebido pelo produtor**.
+- A IA deve explicar diferenças de período, praça, qualidade e metodologia antes de comparar valores.
+- O preço líquido estimado pelo produtor pode considerar volume/escala, qualidade (CBT, CCS, gordura e proteína), distância/frete e descontos informados, como FUNRURAL. Esses fatores devem ser campos separados, com fonte/origem do valor; não deduzir automaticamente taxas sem confirmação.
+- O valor recebido deve ser cadastrado a partir do demonstrativo/nota do produtor, com competência, volume, preço base, bonificações, descontos e valor líquido, quando disponíveis.
+- A primeira entrega pode exibir links e referências com atualização manual. Coleta automatizada só deve ser ativada após confirmar disponibilidade técnica, permissões/termos de uso e estabilidade de cada fonte; não presumir API pública nem raspar páginas indiscriminadamente.
