@@ -3,232 +3,221 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#163b63">
   <title>ZyTerra — Painel</title>
-
   <style>
     :root {
       --blue: #163b63;
-      --page-bg: #eef4fb;
+      --blue-2: #244f78;
+      --green: #168451;
+      --green-soft: #e8f4ee;
+      --page: #f2f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f7fbfd;
       --text: #17324d;
-      --muted: #60758c;
-      --border: #d8e1ea;
-      --white: #ffffff;
+      --muted: #6b7f91;
+      --line: #dce7ee;
+      --shadow: 0 8px 24px rgba(22, 59, 99, .055);
     }
-
-    * {
-      box-sizing: border-box;
-    }
-
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 28px 40px 50px;
-      background: var(--page-bg);
-      font-family: Arial, Helvetica, sans-serif;
+      min-height: 100vh;
+      padding: 28px clamp(18px, 3vw, 48px) 48px;
       color: var(--text);
+      background: var(--page);
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
     }
-
-    .top {
-      max-width: 1330px;
-      margin: 0 auto;
+    a { color: inherit; }
+    .shell { width: min(1420px, 100%); margin: 0 auto; }
+    .brandbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 24px; margin-bottom: 28px;
     }
-
-    h1 {
-      margin: 0;
-      color: var(--blue);
-      font-size: 30px;
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .brand-mark {
+      width: 42px; height: 42px; display: grid; place-items: center;
+      color: var(--green); border-right: 1px solid #cbd9e3; padding-right: 13px;
     }
-
-    .subtitle {
-      margin: 6px 0 24px;
-      color: var(--muted);
-      font-size: 15px;
+    .brand-mark svg { width: 34px; height: 34px; }
+    .brand-name { color: var(--blue); font-size: 27px; font-weight: 750; letter-spacing: -.8px; }
+    .brand-subtitle {
+      padding-left: 17px; border-left: 1px solid #cbd9e3;
+      color: var(--muted); font-size: 10px; line-height: 1.55;
+      letter-spacing: 1.55px; text-transform: uppercase;
     }
-
-    .topnav {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 36px;
+    .brand-note {
+      color: #8a9aa8; font-size: 10px; letter-spacing: 1.15px;
+      text-transform: uppercase; text-align: right;
     }
-
+    .welcome {
+      display: flex; align-items: end; justify-content: space-between;
+      gap: 18px; margin: 0 0 22px;
+    }
+    .eyebrow {
+      margin: 0 0 7px; color: var(--green); font-size: 11px;
+      font-weight: 750; letter-spacing: 1.5px; text-transform: uppercase;
+    }
+    h1 { margin: 0; color: var(--blue); font-size: clamp(25px, 3vw, 34px); letter-spacing: -.8px; }
+    .welcome p:last-child { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .topnav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; }
     .topnav a {
-      padding: 11px 21px;
-      border: 1px solid #cbd7e3;
-      border-radius: 24px;
-      background: var(--white);
+      padding: 9px 15px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--blue); text-decoration: none;
+      font-size: 13px; font-weight: 600; transition: .18s ease;
+    }
+    .topnav a:hover, .topnav a.active {
+      border-color: var(--blue); background: var(--blue); color: white;
+    }
+    .section {
+      margin: 0 0 20px; padding: 21px;
+      border: 1px solid #e1ebf1; border-radius: 17px;
+      background: rgba(255,255,255,.78); box-shadow: var(--shadow);
+    }
+    .section-heading {
+      display: flex; align-items: center; gap: 11px; margin: 0 0 17px;
+      color: var(--blue); font-size: 17px; font-weight: 750;
+    }
+    .section-heading::before {
+      content: ""; width: 4px; height: 19px; flex: 0 0 4px;
+      border-radius: 5px; background: var(--green);
+    }
+    .module-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;
+    }
+    .module {
+      min-height: 166px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 13px;
+      padding: 18px 12px; border: 1px solid #e4edf2; border-radius: 13px;
+      background: linear-gradient(145deg, #f9fcfe, #f0f7fb);
+      text-decoration: none; text-align: center;
+      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .module:hover {
+      transform: translateY(-3px); border-color: #b8d6c7;
+      box-shadow: 0 10px 22px rgba(22, 59, 99, .09);
+    }
+    .module-icon {
+      width: 58px; height: 58px; display: grid; place-items: center;
       color: var(--blue);
-      text-decoration: none;
-      font-size: 15px;
     }
-
-    .topnav a.active {
-      background: var(--blue);
-      color: white;
-      border-color: var(--blue);
+    .module-icon.green { color: var(--green); }
+    .module-icon svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .module-title { color: var(--blue); font-size: 14px; font-weight: 700; line-height: 1.3; }
+    .module-description { max-width: 190px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .lower-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
+    .info-panel {
+      padding: 20px; border: 1px solid #e1ebf1; border-radius: 16px;
+      background: var(--surface); box-shadow: var(--shadow);
     }
-
-    .section-title {
-      margin: 0 0 5px;
-      color: var(--blue);
-      font-size: 25px;
+    .info-panel h2 {
+      margin: 0 0 8px; color: var(--blue); font-size: 15px;
     }
-
-    .section-description {
-      margin: 0 0 20px;
-      color: var(--muted);
+    .info-panel p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .quick-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+    .quick-links a {
+      padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px;
+      color: var(--blue); text-decoration: none; font-size: 12px; font-weight: 650;
     }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 22px;
+    .quick-links a:hover { border-color: var(--green); color: var(--green); }
+    .footer {
+      margin-top: 24px; color: #91a0ad; text-align: center;
+      font-size: 10px; letter-spacing: .7px;
     }
-
-    .card {
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 28px;
-      min-height: 190px;
-      box-shadow: 0 6px 18px rgba(20, 40, 80, 0.06);
-      cursor: pointer;
-      transition: transform .15s ease, box-shadow .15s ease;
+    @media (max-width: 900px) {
+      .module-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .brand-note { display: none; }
     }
-
-    .card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 10px 24px rgba(20, 40, 80, 0.09);
-    }
-
-    .icon {
-      width: 60px;
-      height: 60px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 12px;
-      background: #edf4fa;
-      color: var(--blue);
-      font-size: 25px;
-      font-weight: 700;
-      margin-bottom: 20px;
-    }
-
-    .card h3 {
-      margin: 0 0 8px;
-      color: var(--text);
-      font-size: 20px;
-    }
-
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.45;
-      font-size: 14px;
-    }
-
-    @media (max-width: 850px) {
-      body {
-        padding: 22px 18px 40px;
-      }
-
-      .grid {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 620px) {
+      body { padding: 19px 14px 30px; }
+      .brandbar { margin-bottom: 22px; }
+      .brand-name { font-size: 23px; }
+      .brand-subtitle { font-size: 8px; letter-spacing: 1px; padding-left: 11px; }
+      .welcome { align-items: start; }
+      .section { padding: 15px; }
+      .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .module { min-height: 145px; padding: 14px 8px; }
+      .lower-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
-
 <body>
-
-  <div class="top">
-
-    <h1>Bem-vindo ao ZyTerra</h1>
-
-    <p class="subtitle">
-      Gestão, dados e inteligência para a realidade rural.
-    </p>
-
-    <nav class="topnav">
-      <a class="active" href="/painel">Painel</a>
-      <a href="/culturas">Culturas</a>
-      <a href="/analises">Análises</a>
-      <a href="/pecuaria">Pecuária</a>
-    </nav>
-
-    <section>
-
-      <h2 class="section-title">
-        Módulos do ZyTerra
-      </h2>
-
-      <p class="section-description">
-        Acesse as ferramentas e informações da plataforma.
-      </p>
-
-      <div class="grid">
-
-        <!-- CULTURAS -->
-        <div class="card" onclick="location.href='/culturas'">
-
-          <div class="icon">
-            C
-          </div>
-
-          <h3>
-            Culturas
-          </h3>
-
-          <p>
-            Informações e manejo das culturas agrícolas,
-            incluindo plantas daninhas.
-          </p>
-
-        </div>
-
-
-        <!-- ANÁLISES -->
-        <div class="card" onclick="location.href='/analises'">
-
-          <div class="icon">
-            A
-          </div>
-
-          <h3>
-            Análises
-          </h3>
-
-          <p>
-            Dados e análises para apoio à decisão,
-            integrados às necessidades e aos insumos agrícolas.
-          </p>
-
-        </div>
-
-
-        <!-- PECUÁRIA -->
-        <div class="card" onclick="location.href='/pecuaria'">
-
-          <div class="icon">
-            P
-          </div>
-
-          <h3>
-            Pecuária
-          </h3>
-
-          <p>
-            Gestão, manejo e inteligência aplicada à produção animal,
-            com animais e insumos de pecuária integrados.
-          </p>
-
-        </div>
-
+  <main class="shell">
+    <header class="brandbar">
+      <div class="brand" aria-label="ZyTerra">
+        <span class="brand-mark">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-leaf"></use></svg>
+        </span>
+        <span class="brand-name">ZyTerra</span>
+        <span class="brand-subtitle">Inteligência<br>estratégica rural</span>
       </div>
+      <div class="brand-note">Padrão visual técnico&nbsp;&nbsp; | &nbsp;&nbsp;Simples&nbsp;&nbsp; | &nbsp;&nbsp;Profissional</div>
+    </header>
 
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">Painel de gestão</p>
+        <h1>Bem-vindo ao ZyTerra</h1>
+        <p>Gestão, dados e inteligência para a realidade rural.</p>
+      </div>
     </section>
 
-  </div>
+    <nav class="topnav" aria-label="Navegação principal">
+      <a class="active" href="/painel" aria-current="page">Painel</a>
+      <a href="/culturas">Culturas</a>
+      <a href="/insumos">Insumos agrícolas</a>
+      <a href="/analises">Análises</a>
+      <a href="/pecuaria">Pecuária</a>
+      <a href="/perfil">Perfil</a>
+    </nav>
 
+    <section class="section" aria-labelledby="modules-title">
+      <h2 class="section-heading" id="modules-title">Módulos principais</h2>
+      <div class="module-grid">
+        <a class="module" href="/culturas">
+          <span class="module-icon green"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-leaf"></use></svg></span>
+          <span class="module-title">Culturas</span>
+          <span class="module-description">Informações e manejo das culturas agrícolas.</span>
+        </a>
+        <a class="module" href="/insumos">
+          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-flask"></use></svg></span>
+          <span class="module-title">Insumos agrícolas</span>
+          <span class="module-description">Produtos, recomendações e compatibilidade.</span>
+        </a>
+        <a class="module" href="/pecuaria">
+          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-cow"></use></svg></span>
+          <span class="module-title">Pecuária</span>
+          <span class="module-description">Manejo, nutrição e produção animal.</span>
+        </a>
+        <a class="module" href="/analises">
+          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-chart"></use></svg></span>
+          <span class="module-title">Análises</span>
+          <span class="module-description">Dados e interpretação para apoiar decisões.</span>
+        </a>
+        <a class="module" href="/plantas-daninhas">
+          <span class="module-icon green"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-sprout"></use></svg></span>
+          <span class="module-title">Plantas daninhas</span>
+          <span class="module-description">Identificação e informações de manejo.</span>
+        </a>
+      </div>
+    </section>
+
+    <div class="lower-grid">
+      <section class="info-panel">
+        <h2>Ambiente de trabalho</h2>
+        <p>O painel reúne os módulos técnicos da plataforma. A navegação foi organizada para manter as áreas agrícolas e pecuárias acessíveis em poucos cliques.</p>
+        <div class="quick-links">
+          <a href="/culturas">Abrir culturas</a>
+          <a href="/insumos">Consultar insumos</a>
+          <a href="/analises">Acessar análises</a>
+        </div>
+      </section>
+      <section class="info-panel">
+        <h2>Identidade visual ZyTerra</h2>
+        <p>Azul institucional, verde agrícola, fundos claros e ícones vetoriais consistentes. A interface utiliza símbolos SVG locais, sem depender de bibliotecas externas de ícones.</p>
+      </section>
+    </div>
+    <footer class="footer">ZYTERRA · INTELIGÊNCIA ESTRATÉGICA RURAL</footer>
+  </main>
 </body>
 </html>
