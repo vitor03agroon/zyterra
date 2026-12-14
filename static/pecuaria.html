@@ -155,9 +155,8 @@ async function loadRanking(){
   const query="fazenda_id="+farmId+"&inicio="+$("chartStart").value+"&fim="+$("chartEnd").value;
   const data=await api("/api/pecuaria/leite/ranking?"+query);
   const rows=data.ranking||[];
-  const days=Math.max(1,Math.round((new Date($("chartEnd").value+"T12:00:00")-new Date($("chartStart").value+"T12:00:00"))/86400000)+1);
-  $("animalAverageRows").innerHTML=rows.map(a=>'<tr><td>'+a.numero+'</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+(Number(a.litros_periodo)/days).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:2})+' L/dia</strong></td></tr>').join("")||'<tr><td colspan="3">Nenhum animal cadastrado.</td></tr>';
-  $("animalAverageNote").textContent="Período: "+$("chartStart").value+" a "+$("chartEnd").value+". Média por dia corrido; somente registros individuais. Produção coletiva excluída.";
+  $("animalAverageRows").innerHTML=rows.map(a=>'<tr><td>'+a.numero+'</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+(Number(a.litros_periodo)/30).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:2})+' L/dia</strong></td></tr>').join("")||'<tr><td colspan="3">Nenhum animal cadastrado.</td></tr>';
+  $("animalAverageNote").textContent="Média de produção nos últimos 30 dias: total individual dividido por 30. A comparação entre períodos ajuda a identificar variações produtivas. Produção coletiva excluída.";
  }catch(e){$("animalAverageRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
 function setCalendarView(view){
