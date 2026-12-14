@@ -130,6 +130,16 @@
           </div></div>
         </article>
       </section>
+      <section class="content-grid" style="margin-top:16px">
+        <article class="panel">
+          <div class="panel-head"><div><h2 class="panel-title">Resultado financeiro do mês</h2><p class="panel-subtitle">Somente receitas e despesas registradas como realizadas</p></div></div>
+          <div class="panel-body"><div class="metric-grid">
+            <div><div class="metric-label">Receitas</div><div class="metric-value" id="financeIncome">—</div></div>
+            <div><div class="metric-label">Despesas</div><div class="metric-value" id="financeExpense">—</div></div>
+            <div><div class="metric-label">Saldo</div><div class="metric-value" id="financeBalance">—</div></div>
+          </div><p class="panel-subtitle"><a href="/static/financeiro_leite.html" style="color:#168451;font-weight:700">Abrir financeiro rural</a> · <a href="/static/manejo_leite.html" style="color:#168451;font-weight:700">Manejo e inteligência</a></p></div>
+        </article>
+      </section>
       <footer class="footer">ZYTERRA · INTELIGÊNCIA ESTRATÉGICA RURAL</footer>
     </main>
   </div>
@@ -177,6 +187,10 @@
       document.getElementById("herdNote").textContent="Animais cadastrados nas propriedades vinculadas";
       document.getElementById("dailyProduction").textContent=Number(data.producao_hoje||0).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
       document.getElementById("monthlyProduction").textContent=Number(data.producao_mes||0).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
+      const brl=value=>Number(value||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+      document.getElementById("financeIncome").textContent=brl(data.receitas_realizadas_mes);
+      document.getElementById("financeExpense").textContent=brl(data.despesas_realizadas_mes);
+      document.getElementById("financeBalance").textContent=brl(data.saldo_realizado_mes);
       document.getElementById("productionStatus").textContent=Number(data.registros_producao||0).toLocaleString("pt-BR")+" lançamentos armazenados; "+Number(data.em_lactacao||0)+" animais em lactação.";
       document.getElementById("alertsStatus").textContent=data.alertas_disponiveis?"Há alertas para revisar.":"Monitoramento inteligente em preparação; nenhum alerta automático está sendo apresentado como ativo.";
       if(data.analises_integradas){
