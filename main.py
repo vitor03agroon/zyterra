@@ -837,7 +837,8 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
         return {"ok": True, "total_animais": 0, "registros_producao": 0,
                 "producao_hoje": 0, "serie_7_dias": [],
                 "registros_analises": None, "analises_integradas": False}
-    hoje = datetime.utcnow().date()
+    from zoneinfo import ZoneInfo
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     total_animais = db.query(func.count(AnimalLeite.id)).filter(
         AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1).scalar() or 0
     registros_producao = db.query(func.count(ProducaoLeite.id)).filter(
@@ -1136,7 +1137,8 @@ def resumo_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual
                  db: Session = Depends(get_db)):
     from sqlalchemy import func
     validar_acesso_leite(usuario, fazenda_id, db)
-    hoje = datetime.utcnow().date()
+    from zoneinfo import ZoneInfo
+    hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     animais = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id,
                                             AnimalLeite.ativo == 1).all()
     total_lactacao = sum(1 for a in animais if a.situacao == "em_lactacao")
