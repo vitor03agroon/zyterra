@@ -868,13 +868,22 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     secas_apartadas = db.query(func.count(AnimalLeite.id)).filter(
         AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1,
         AnimalLeite.situacao == "seca_apartada").scalar() or 0
-    serie = []
-    for offset in range(6, -1, -1):
-        dia = hoje - timedelta(days=offset)
-        litros = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
-            ProducaoLeite.fazenda_id.in_(fazenda_ids),
-            ProducaoLeite.data_producao == dia).scalar() or 0
-        serie.append({"data": dia.isoformat(), "litros": float(litros)})
+    inicio_serie = hoje - timedelta(days=29)
+    registros_serie = db.query(
+        ProducaoLeite.data_producao,
+        func.coalesce(func.sum(ProducaoLeite.litros), 0).label("litros")
+    ).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids),
+        ProducaoLeite.data_producao >= inicio_serie,
+        ProducaoLeite.data_producao <= hoje
+    ).group_by(ProducaoLeite.data_producao).all()
+    mapa_serie = {row.data_producao: float(row.litros or 0) for row in registros_serie}
+    serie_30_dias = [
+        {"data": (hoje - timedelta(days=offset)).isoformat(),
+         "litros": mapa_serie.get(hoje - timedelta(days=offset), 0.0)}
+        for offset in range(29, -1, -1)
+    ]
+    serie_7_dias = serie_30_dias[-7:]
     return {"ok": True, "total_animais": int(total_animais),
             "em_lactacao": int(em_lactacao), "secas_apartadas": int(secas_apartadas),
             "registros_producao": int(registros_producao),
@@ -883,7 +892,7 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
             "despesas_realizadas_mes": float(despesas_mes),
             "saldo_realizado_mes": float(receitas_mes - despesas_mes),
             "alertas_disponiveis": False,
-            "serie_7_dias": serie,
+            "serie_7_dias": serie_7_dias, "serie_30_dias": serie_30_dias,
             "registros_analises": None, "analises_integradas": False}
 
 
