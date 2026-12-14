@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador | ZyTerra</title><link rel="stylesheet" href="/static/zyterra-theme.css">
+<style>
+body{margin:0;background:#f3f6f8;color:#183247;font-family:Arial,sans-serif}.page{max-width:900px;margin:auto;padding:28px}.panel{background:#fff;border:1px solid #dce5eb;border-radius:12px;padding:22px;margin:16px 0}h1,h2{color:#163b63}.sub{color:#687d8e;font-size:13px}label{display:block;font-size:12px;font-weight:700;margin:12px 0 5px}input,select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #ccd8e0;border-radius:7px}button{background:#163b63;color:white;border:0;padding:12px 17px;border-radius:7px;margin-top:14px;cursor:pointer}.result{font-size:28px;font-weight:800;color:#168451;margin-top:10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:600px){.page{padding:14px}.grid{grid-template-columns:1fr}}
+</style>
+</head><body><main class="page">
+<p class="sub">ZYTERRA / MÓDULOS</p><h1>Simulador de receita</h1><p class="sub">Projete a receita bruta com base na produção registrada e no preço estimado por litro. A simulação não cria lançamentos financeiros.</p>
+<section class="panel"><label for="farm">Propriedade</label><select id="farm"></select><div class="grid"><div><label for="month">Competência</label><input id="month" type="month"></div><div><label for="price">Preço estimado (R$/L)</label><input id="price" type="number" min="0.01" step="0.01" placeholder="Ex.: 2,50"></div></div><button id="calculate">Calcular projeção</button><p id="status" class="sub" aria-live="polite"></p><div id="result" class="result">R$ 0,00</div><p id="volume" class="sub">Volume considerado: —</p></section>
+</main><script src="/static/js/auth.js"></script><script>
+const $=id=>document.getElementById(id);let farmId=null;
+async function api(url){const r=await fetch(url,{headers:{Authorization:"Bearer "+obterToken()}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Não foi possível consultar a produção.");return d;}
+function dates(month){const [y,m]=month.split("-").map(Number);const start=y+"-"+String(m).padStart(2,"0")+"-01";const end=new Date(y,m,0);return {start,end:[y,String(m).padStart(2,"0"),String(end.getDate()).padStart(2,"0")].join("-")};}
+async function calculate(){try{const price=Number($("price").value);if(!(price>0))throw Error("Informe um preço por litro válido.");const range=dates($("month").value);$("status").textContent="Consultando produção registrada...";const q="fazenda_id="+farmId+"&inicio="+range.start+"&fim="+range.end;const [individual,collective]=await Promise.all([api("/api/pecuaria/leite/producao/consulta?"+q+"&tipo=individual"),api("/api/pecuaria/leite/producao/consulta?"+q+"&tipo=coletiva")]);const liters=Number(individual.total_litros||0)+Number(collective.total_litros||0);$("result").textContent=(liters*price).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});$("volume").textContent="Volume considerado: "+liters.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";$("status").textContent="Projeção estimada para "+$("month").value+". Individual e coletiva somadas sem rateio."; }catch(e){$("status").textContent=e.message;}}
+async function init(){const c=await api("/api/contexto");$("farm").innerHTML=(c.propriedades||[]).map(f=>'<option value="'+f.id+'">'+String(f.nome).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</option>').join("");if(!$("farm").options.length)throw Error("Usuário sem propriedade vinculada.");farmId=Number($("farm").value);$("month").value=new Date().toISOString().slice(0,7);$("farm").onchange=()=>{farmId=Number($("farm").value);};$("calculate").onclick=calculate;}
+init().catch(e=>$("status").textContent=e.message);
+</script><script src="/static/js/navigation.js" defer></script></body></html>
