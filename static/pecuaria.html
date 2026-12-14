@@ -107,12 +107,13 @@ async function init(){
  $("farm").innerHTML=farms.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join("");
  farmId=Number($("farm").value);
  $("farm").addEventListener("change",()=>{farmId=Number($("farm").value);load();});
- $("productionDate").value=new Date().toISOString().slice(0,10);
+ $("productionDate").value=localDate(new Date());
  $("collectionType").addEventListener("change",()=>{$("animalField").classList.toggle("hidden",$("collectionType").value!=="individual");});
  $("createHerd").addEventListener("click",createHerd);
  $("saveProduction").addEventListener("click",saveProduction);
 
- $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");});
+ $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");loadChart();});
+ $("chartAnimal").addEventListener("change",loadChart);
 
 
 
@@ -122,9 +123,10 @@ async function init(){
 
 
  $("applyChart").addEventListener("click",loadChart);
- $("monthChart").addEventListener("click",()=>{const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);loadChart();});
+ $("monthChart").addEventListener("click",()=>{const n=new Date();$("chartStart").value=localDate(new Date(n.getFullYear(),n.getMonth(),1));$("chartEnd").value=localDate(n);loadChart();});
  await load();
 }
+function localDate(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 async function load(){
  const data=await api("/api/pecuaria/leite/resumo?fazenda_id="+farmId);
  summary=data;
@@ -134,10 +136,14 @@ async function load(){
  $("lactating").textContent=data.em_lactacao;
  $("dry").textContent=data.secas_apartadas;
  $("todayLiters").textContent=Number(data.producao_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1});
- $("chartAnimal").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
- $("animalSelect").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
-
- const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);await loadChart();
+ const previousChartAnimal=$("chartAnimal").value,previousProductionAnimal=$("animalSelect").value;
+ const options=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
+ $("chartAnimal").innerHTML=options;$("animalSelect").innerHTML=options;
+ if(data.animais.some(a=>String(a.id)===previousChartAnimal))$("chartAnimal").value=previousChartAnimal;
+ if(data.animais.some(a=>String(a.id)===previousProductionAnimal))$("animalSelect").value=previousProductionAnimal;
+ if(!$("chartStart").value||!$("chartEnd").value){const n=new Date();$("chartStart").value=localDate(new Date(n.getFullYear(),n.getMonth(),1));$("chartEnd").value=localDate(n);}
+ $("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");
+ await Promise.all([loadChart(),loadRanking()]);
 }
 async function loadChart(){
  try{
@@ -147,7 +153,7 @@ async function loadChart(){
   const data=await api("/api/pecuaria/leite/producao/consulta?"+query);
   drawChart(data.serie);
   $("chartSummary").textContent=Number(data.total_litros).toLocaleString("pt-BR")+" L no período; média de "+Number(data.media_dia_com_registro).toLocaleString("pt-BR")+" L/dia com registro ("+data.dias_com_registro+" dias).";
-  await loadRanking();
+
  }catch(e){$("chartSummary").textContent=e.message;}
 }
 async function loadRanking(){
@@ -251,6 +257,5 @@ async function addAnimal(){
 }
 init().catch(e=>{ $("messageGlobal").textContent=e.message;});
 </script>
-<script src="/static/js/navigation.js" defer></script>
 <script src="/static/js/navigation.js" defer></script>
 </body></html>
