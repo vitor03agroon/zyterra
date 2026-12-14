@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#163b63"><title>Gestão do rebanho | ZyTerra</title>
+<link rel="stylesheet" href="/static/zyterra-theme.css">
+<style>
+body{margin:0;background:#f3f6f8;color:#183247;font-family:Inter,"Segoe UI",Arial,sans-serif}
+.page{max-width:1380px;margin:auto;padding:28px clamp(14px,3vw,40px) 50px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{margin:0;color:#168451;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+h1{margin:5px 0;color:#163b63;font-size:clamp(25px,3vw,34px)}h2{font-size:16px;margin:0 0 14px;color:#163b63}
+.sub{margin:0;color:#687d8e;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{background:#fff;border:1px solid #dce5eb;border-radius:14px;padding:18px;box-shadow:0 5px 18px rgba(16,43,71,.04)}
+label{display:block;font-size:12px;font-weight:700;color:#34495a;margin-bottom:5px}
+input,select{width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #cfdbe3;border-radius:8px;background:white;color:#183247}
+button{border:0;border-radius:8px;padding:10px 14px;background:#163b63;color:white;font-weight:700;cursor:pointer}
+button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.table-wrap{overflow:auto;margin-top:10px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:10px;text-align:left;border-bottom:1px solid #e7edf1;white-space:nowrap}th{color:#687d8e;background:#f7fafc}
+#message{font-size:12px;margin:12px 0;color:#10663e;min-height:18px}.muted{color:#687d8e;font-size:12px}
+a{color:#168451;font-weight:700;text-decoration:none}
+.history{white-space:normal;min-width:240px;line-height:1.6}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+@media(max-width:520px){.form{grid-template-columns:1fr}.page{padding:20px 12px}.panel{padding:14px}}
+</style>
+</head>
+<body><main class="page">
+<header class="head">
+ <div><p class="eyebrow">Pecuária / Gestão estratégica</p><h1>Gestão do rebanho</h1><p class="sub">Organize os animais por lotes e mantenha o histórico de manejo e situação produtiva.</p><p style="margin-top:10px"><a href="/pecuaria">Voltar à produção leiteira</a></p></div>
+ <div style="min-width:220px"><label for="farm">Propriedade</label><select id="farm"></select></div>
+</header>
+<div id="message" role="status"></div>
+<section class="grid">
+ <article class="panel">
+  <h2>Criar lote</h2>
+  <div class="form">
+   <div><label for="lotName">Nome do lote</label><input id="lotName" maxlength="100" placeholder="Ex.: Vacas em lactação"></div>
+   <div><label for="lotCategory">Categoria</label><select id="lotCategory"><option value="lactacao">Lactação</option><option value="secas">Secas</option><option value="novilhas">Novilhas</option><option value="bezerras">Bezerras</option><option value="pre_parto">Pré-parto</option><option value="geral">Geral</option></select></div>
+   <div style="grid-column:1/-1"><label for="lotDescription">Descrição (opcional)</label><input id="lotDescription" maxlength="500" placeholder="Observações sobre o grupo"></div>
+  </div>
+  <div class="actions"><button id="createLot">Criar lote</button></div>
+ </article>
+ <article class="panel">
+  <h2>Movimentar animal</h2>
+  <div class="form">
+   <div><label for="animal">Animal</label><select id="animal"></select></div>
+   <div><label for="targetLot">Novo lote</label><select id="targetLot"></select></div>
+   <div><label for="moveDate">Data da movimentação</label><input id="moveDate" type="date"></div>
+   <div><label for="moveNote">Observação</label><input id="moveNote" maxlength="500" placeholder="Motivo ou informação"></div>
+  </div>
+  <div class="actions"><button id="moveAnimal">Registrar movimentação</button></div>
+ </article>
+ <article class="panel">
+  <h2>Atualizar situação produtiva</h2>
+  <div class="form">
+   <div><label for="statusAnimal">Animal</label><select id="statusAnimal"></select></div>
+   <div><label for="newStatus">Nova situação</label><select id="newStatus"><option value="em_lactacao">Em lactação</option><option value="seca_apartada">Seca / apartada</option><option value="novilha">Novilha</option><option value="bezerra">Bezerra</option><option value="outro">Outro</option></select></div>
+   <div><label for="statusDate">Data de início</label><input id="statusDate" type="date"></div>
+   <div><label for="statusReason">Motivo / observação</label><input id="statusReason" maxlength="500" placeholder="Ex.: secagem, parto, compra"></div>
+  </div>
+  <div class="actions"><button id="updateStatus">Salvar situação</button></div>
+ </article>
+ <article class="panel">
+  <h2>Consultar histórico individual</h2>
+  <div class="form"><div><label for="historyAnimal">Animal</label><select id="historyAnimal"></select></div></div>
+  <div class="actions"><button class="secondary" id="loadHistory">Consultar histórico</button></div>
+  <div id="historyResult" class="muted" style="margin-top:12px">Selecione um animal para consultar as movimentações e mudanças de situação.</div>
+ </article>
+</section>
+<section class="panel" style="margin-top:16px">
+ <h2>Lotes cadastrados</h2>
+ <div class="table-wrap"><table><thead><tr><th>Lote</th><th>Categoria</th><th>Animais vinculados</th><th>Descrição</th></tr></thead><tbody id="lotRows"></tbody></table></div>
+ <p class="muted" style="margin-top:10px">O histórico de movimentação é preservado. Um animal só pode estar em um lote ativo por vez.</p>
+</section>
+</main>
+<script src="/static/js/auth.js"></script>
+<script>
+const $=id=>document.getElementById(id);let farmId=null,animals=[],lots=[];
+const token=()=>obterToken();
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Não foi possível concluir a operação.");return d;}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function say(s){$("message").textContent=s;}
+function animalOptions(){return animals.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");}
+async function load(){
+ const [ctx,summary,lotData]=await Promise.all([api("/api/contexto"),api("/api/pecuaria/leite/resumo?fazenda_id="+farmId),api("/api/pecuaria/leite/lotes?fazenda_id="+farmId)]);
+ animals=summary.animais||[];lots=lotData.lotes||[];
+ const options=animalOptions();["animal","statusAnimal","historyAnimal"].forEach(id=>$(id).innerHTML=options||'<option value="">Nenhum animal cadastrado</option>');
+ $("targetLot").innerHTML=lots.map(l=>'<option value="'+l.id+'">'+esc(l.nome)+'</option>').join("")||'<option value="">Crie um lote primeiro</option>';
+ $("lotRows").innerHTML=lots.map(l=>'<tr><td>'+esc(l.nome)+'</td><td>'+esc(l.categoria)+'</td><td>'+l.quantidade_animais+'</td><td>'+esc(l.descricao||"—")+'</td></tr>').join("")||'<tr><td colspan="4">Nenhum lote cadastrado.</td></tr>';
+}
+async function init(){
+ const ctx=await api("/api/contexto");const farms=ctx.propriedades||[];if(!farms.length)throw new Error("Seu usuário ainda não está vinculado a uma propriedade.");
+ $("farm").innerHTML=farms.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join("");farmId=Number($("farm").value);
+ const today=new Date().toISOString().slice(0,10);$("moveDate").value=today;$("statusDate").value=today;
+ $("farm").addEventListener("change",async()=>{farmId=Number($("farm").value);try{await load();}catch(e){say(e.message);}});
+ $("createLot").addEventListener("click",createLot);$("moveAnimal").addEventListener("click",moveAnimal);$("updateStatus").addEventListener("click",updateStatus);$("loadHistory").addEventListener("click",loadHistory);
+ await load();
+}
+async function createLot(){try{const data={nome:$("lotName").value,categoria:$("lotCategory").value,descricao:$("lotDescription").value};await api("/api/pecuaria/leite/lotes?fazenda_id="+farmId,{method:"POST",body:JSON.stringify(data)});$("lotName").value="";$("lotDescription").value="";say("Lote criado.");await load();}catch(e){say(e.message);}}
+async function moveAnimal(){try{await api("/api/pecuaria/leite/animais/"+$("animal").value+"/lote?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({lote_id:Number($("targetLot").value),data:$("moveDate").value,observacao:$("moveNote").value})});$("moveNote").value="";say("Movimentação registrada.");await load();}catch(e){say(e.message);}}
+async function updateStatus(){try{await api("/api/pecuaria/leite/animais/"+$("statusAnimal").value+"/situacao?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({situacao:$("newStatus").value,data_inicio:$("statusDate").value,motivo:$("statusReason").value})});$("statusReason").value="";say("Situação atualizada e histórico preservado.");await load();}catch(e){say(e.message);}}
+async function loadHistory(){try{const id=$("historyAnimal").value;const d=await api("/api/pecuaria/leite/animais/"+id+"/historico?fazenda_id="+farmId);let html='<strong>Animal Nº '+d.animal.numero+'</strong><h3>Movimentações de lote</h3>';html+=d.lotes.length?d.lotes.map(x=>'<p>'+esc(x.nome)+': '+x.entrada+' até '+(x.saida||'atual')+(x.observacao?' — '+esc(x.observacao):'')+'</p>').join(""):'<p>Sem movimentações registradas.</p>';html+='<h3>Histórico de situação</h3>';html+=d.situacoes.length?d.situacoes.map(x=>'<p>'+esc(x.anterior||'Cadastro')+' → '+esc(x.nova)+' desde '+x.data_inicio+(x.motivo?' — '+esc(x.motivo):'')+'</p>').join(""):'<p>Sem mudanças de situação registradas após a implantação do histórico.</p>';$("historyResult").innerHTML=html;}catch(e){say(e.message);}}
+init().catch(e=>say(e.message));
+</script>
+<script src="/static/js/navigation.js" defer></script>
+</body></html>
