@@ -1,0 +1,240 @@
+# ZyTerra — Arquitetura do Sistema Inteligente de Produção de Leite
+
+**Status:** especificação funcional e técnica inicial  
+**Decisões confirmadas:** coleta individual e por lote; operação manual e integração automática.  
+**Escopo:** módulo de produção leiteira dentro de Pecuária, com isolamento por propriedade.
+
+## 1. Objetivo
+
+Centralizar os dados da atividade leiteira e transformá-los em indicadores, alertas e apoio à decisão. O sistema deve funcionar em propriedades que registram a produção manualmente, em propriedades com equipamentos integrados e em operações híbridas.
+
+O módulo não deve exigir ordenhadeira conectada para funcionar. A integração automática complementa o registro manual; não o substitui como requisito.
+
+## 2. Princípios de arquitetura
+
+1. **Multi-propriedade:** todo dado operacional pertence a uma propriedade (fazenda_id). A API valida o vínculo e o papel do usuário em cada operação.
+2. **Coleta híbrida:** eventos de produção podem vir de lançamento manual, importação de arquivo ou integração com equipamento.
+3. **Rastreabilidade:** cada registro guarda origem, autor ou equipamento, horário de ocorrência, horário de recebimento e histórico de correções.
+4. **Sem duplicidade:** eventos externos usam identificador do equipamento/provedor e chave de idempotência.
+5. **Dados observados separados de calculados:** litros medidos não se confundem com médias, projeções ou estimativas.
+6. **Integração desacoplada:** cada fabricante/provedor entra por um adaptador; o núcleo do sistema não depende de uma marca específica.
+7. **Operação resiliente:** falhas de conexão não podem apagar a coleta; integrações devem permitir reprocessamento controlado.
+
+## 3. Áreas funcionais
+
+### 3.1 Cadastro e ciclo produtivo
+- Rebanho, animais, identificação visual/eletrônica e situação.
+- Raça, sexo, nascimento, origem e lote atual.
+- Eventos reprodutivos: cio observado, inseminação/cobertura, diagnóstico de gestação, secagem e parto.
+- Lactações e períodos produtivos vinculados ao animal.
+- Histórico de movimentação entre lotes.
+
+### 3.2 Coleta de produção
+**Individual por animal**
+- Animal, data/hora, sessão de ordenha (por exemplo, manhã/tarde/noite), quantidade em litros.
+- Identificação da origem: manual, importação ou equipamento.
+- Responsável pelo lançamento ou dispositivo de origem.
+- Observações e estado de validação.
+
+**Coletiva por lote**
+- Lote, data/hora, sessão, volume total, quantidade de animais ordenhados e responsável.
+- Permite operação sem medição individual.
+- O sistema não deve distribuir automaticamente o volume coletivo entre animais como se fosse medição real. Qualquer rateio futuro será explicitamente identificado como estimativa.
+
+**Conciliação**
+- Impedir duplicação do mesmo evento recebido mais de uma vez.
+- Permitir correção com trilha de auditoria, sem sobrescrever silenciosamente o valor anterior.
+- Sinalizar mistura de coleta individual e coletiva no mesmo período para evitar somas em dobro.
+- Fechamento diário por propriedade, lote e sessão.
+
+### 3.3 Qualidade do leite
+- Resultados laboratoriais associados a amostra, tanque, lote ou propriedade, conforme a origem da medição.
+- Parâmetros configuráveis, incluindo gordura, proteína, CCS e CBT quando informados.
+- Laboratório, data da coleta, data do resultado, unidade e origem.
+- Alertas baseados em limites configurados e vigentes; não presumir limites universais.
+
+### 3.4 Saúde e manejo
+- Ocorrências clínicas, suspeitas, diagnósticos e tratamentos registrados por profissional autorizado.
+- Mastite e alterações observadas, com vínculo à vaca e à lactação quando aplicável.
+- Medicamento, dose, via, responsável, período de carência e liberação do leite.
+- Alertas de carência devem bloquear a inclusão do leite do animal no leite destinado à comercialização, conforme regra configurada e validada pelo responsável técnico.
+
+### 3.5 Nutrição e lotes
+- Lotes de manejo e composição dos lotes ao longo do tempo.
+- Dietas, ingredientes, quantidade ofertada e período de vigência.
+- Consumo real só quando medido; caso contrário, identificar como oferta ou estimativa.
+- Indicadores relacionando alimentação e produção sem afirmar causalidade automática.
+
+### 3.6 Tanques e expedição
+- Tanques, capacidade nominal, volume medido, temperatura quando disponível e registros de coleta.
+- Entradas no tanque, descartes, transferências e expedições.
+- Conciliação entre produção registrada, volume no tanque e volume coletado pelo laticínio.
+- Diferenças devem gerar alerta para conferência, não ajustes automáticos.
+
+## 4. Modelo de domínio inicial
+
+Todas as tabelas operacionais devem conter fazenda_id e índices apropriados. Chaves estrangeiras e restrições serão implantadas por migrações revisadas após auditoria do banco legado.
+
+| Entidade | Finalidade |
+|---|---|
+| animais | Cadastro e identificação do animal |
+| lotes_rebanho | Grupos de manejo |
+| animal_lote_eventos | Histórico de entrada e saída de lotes |
+| lactacoes | Ciclos produtivos por animal |
+| eventos_reprodutivos | Eventos do ciclo reprodutivo |
+| sessoes_ordenha | Período/sessão de coleta |
+| registros_producao_individual | Medições por animal |
+| registros_producao_lote | Medições coletivas |
+| fontes_dados | Cadastro de origem manual, importação ou equipamento |
+| integracoes_dispositivos | Equipamentos/provedores conectados e estado da integração |
+| eventos_integracao | Payload normalizado, chave externa, recebimento e processamento |
+| amostras_leite | Amostras e resultados de qualidade |
+| ocorrencias_sanitarias | Saúde, diagnóstico e tratamento |
+| dietas / dietas_itens | Formulações e ingredientes por período |
+| tanques_leite | Estrutura de armazenamento |
+| movimentos_tanque | Entradas, saídas, descartes e expedição |
+| alertas_pecuaria | Alertas gerados, estado e reconhecimento |
+| auditoria_leite | Trilha de alterações sensíveis |
+
+A tabela de produção deve preservar o valor original, unidade, horário local da propriedade, horário de gravação no servidor e origem. A representação de datas deve ser consistente e armazenada em UTC, mantendo o fuso configurado da propriedade para exibição e fechamento diário.
+
+## 5. Arquitetura lógica
+
+Interface Web / Celular
+        |
+        v
+API FastAPI — autenticação, papel e escopo fazenda_id
+        |
+        +--> Cadastro do rebanho e manejo
+        +--> Coleta manual individual e por lote
+        +--> Importação de planilhas/arquivos
+        +--> API de integração de equipamentos
+        |
+        v
+Camada de serviços de domínio
+        |
+        +--> validação e conciliação
+        +--> idempotência e fila de reprocessamento
+        +--> auditoria
+        +--> regras de alertas
+        |
+        v
+PostgreSQL — dados operacionais isolados por propriedade
+        |
+        +--> Indicadores e consultas agregadas
+        +--> Painel de produção e relatórios
+        +--> Exportação e compartilhamento autorizado
+
+Os adaptadores de equipamentos devem converter os formatos externos para um contrato interno comum. Não se presume compatibilidade com uma marca até que o fabricante, protocolo, documentação e credenciais de integração sejam conhecidos.
+
+## 6. Contrato normalizado de evento de produção
+
+Campos mínimos conceituais:
+- event_id: identificador interno.
+- fazenda_id: propriedade validada pela API.
+- tipo_coleta: individual ou lote.
+- animal_id ou lote_id, conforme o tipo.
+- sessao: identificador configurável da sessão.
+- ocorrido_em: data/hora da medição.
+- quantidade_litros: valor observado.
+- origem: manual, importacao ou equipamento.
+- source_system e external_event_id: quando houver origem externa.
+- recebido_em, registrado_por e status_validacao.
+
+Validações: valor não negativo; animal/lote pertencente à mesma propriedade; data coerente; sessão válida; origem identificada; evento externo idempotente. Alterações posteriores geram versão/auditoria.
+
+## 7. Indicadores e inteligência
+
+### Indicadores descritivos
+- Litros por dia, sessão, animal, lote e propriedade.
+- Média por vaca em lactação e distribuição da produção.
+- Curva de lactação, persistência e comparação entre períodos equivalentes.
+- Produção por área ou por grupo, quando houver dados confiáveis.
+- Qualidade do leite por amostra e período.
+- Diferença entre produção registrada, tanque e expedição.
+
+### Alertas explicáveis
+- Queda relevante frente à própria linha de base do animal/lote.
+- Ausência inesperada de registro de ordenha.
+- Resultado laboratorial fora do limite configurado.
+- Animal em período de carência.
+- Diferença não conciliada entre produção e tanque.
+- Falha de sincronização ou equipamento sem comunicação.
+
+Cada alerta deve informar motivo, dados usados, período de comparação, nível de confiança, data e ação sugerida. No início, regras transparentes e configuráveis são preferíveis a previsões opacas. Modelos preditivos só entram depois de existir histórico suficiente e validação técnica.
+
+## 8. Papéis e segurança
+
+- Proprietário/administrador: configura a propriedade, permissões, rebanho e integrações.
+- Gerente: acompanha operação, valida fechamentos e relatórios.
+- Técnico: registra e analisa manejo, reprodução, saúde e qualidade conforme autorização.
+- Funcionário: registra ordenhas e ocorrências permitidas.
+- Leitura: consulta sem alterar.
+
+A API nunca confia em fazenda_id enviado pelo navegador sem conferir o vínculo ativo do usuário. Consultas e alterações devem filtrar por propriedade no servidor. Integrações usam credenciais próprias, rotacionáveis e vinculadas a uma propriedade. Segredos não ficam no código nem no navegador.
+
+## 9. APIs propostas
+
+- GET/POST /api/pecuaria/leite/animais
+- GET/POST /api/pecuaria/leite/lotes
+- POST /api/pecuaria/leite/producao/individual
+- POST /api/pecuaria/leite/producao/lote
+- GET /api/pecuaria/leite/producao/resumo
+- POST /api/pecuaria/leite/importacoes
+- POST /api/pecuaria/leite/integracoes/{integracao_id}/eventos
+- GET /api/pecuaria/leite/qualidade
+- GET/POST /api/pecuaria/leite/alertas
+- GET /api/pecuaria/leite/tanques
+- GET /api/pecuaria/leite/relatorios
+
+As rotas são propostas, não implementadas. Cada endpoint precisa de validação de papel, escopo de propriedade, paginação, auditoria e testes de isolamento.
+
+## 10. Plano de implementação
+
+### Fase 1 — Fundação operacional
+- Confirmar regras de propriedade, papéis e isolamento.
+- Criar migrações revisadas e modelos do módulo leiteiro.
+- Cadastro de animais, lotes e lactações.
+- Registro manual individual e coletivo.
+- Fechamento diário e painel básico.
+
+### Fase 2 — Qualidade e manejo
+- Amostras e qualidade do leite.
+- Saúde, tratamentos e carência.
+- Reprodução e calendário de eventos.
+- Alertas configuráveis.
+
+### Fase 3 — Integrações
+- Importação padronizada por arquivo.
+- Contrato de integração e adaptadores.
+- Idempotência, fila de falhas, reprocessamento e monitoramento.
+- Homologação por fabricante/equipamento escolhido.
+
+### Fase 4 — Inteligência
+- Indicadores históricos e comparativos.
+- Detecção de anomalias com explicação.
+- Previsões somente após avaliação de qualidade e volume dos dados.
+- Relatórios compartilháveis com autorização da propriedade.
+
+## 11. Critérios de aceite essenciais
+
+1. Um funcionário registra produção individual sem acesso a dados de outra propriedade.
+2. Um gerente registra produção coletiva por lote.
+3. A mesma ordenha não é contada duas vezes quando o equipamento reenvia o evento.
+4. Uma coleta coletiva não é somada com registros individuais duplicados do mesmo período sem aviso/conciliação.
+5. Uma correção preserva o valor anterior e identifica o autor.
+6. Falha de integração não perde eventos e permite reprocessamento.
+7. Um animal não pode ser associado a lote de outra propriedade.
+8. Relatórios e alertas respeitam o escopo de propriedade.
+9. Volume estimado nunca é apresentado como medição real.
+10. O fechamento diário informa dados ausentes e divergências.
+
+## 12. Dependências que precisam ser definidas antes de homologar integrações
+
+- Fabricantes e modelos de ordenhadeiras, medidores e sensores.
+- Formatos disponíveis: API, webhook, arquivo ou protocolo local.
+- Frequência de sincronização e disponibilidade de rede na propriedade.
+- Se há medição por animal em todas as ordenhas ou apenas em parte delas.
+- Regras de sessão e fechamento de cada propriedade.
+
+**Decisão de produto:** iniciar com coleta manual individual e coletiva, já usando o mesmo modelo de eventos que receberá dados automáticos no futuro. Assim, a integração entra sem reconstruir o módulo.
