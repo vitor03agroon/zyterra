@@ -124,7 +124,8 @@ const token=()=>obterToken();
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token(),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Não foi possível concluir a operação.");return d;}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function say(s){$("message").textContent=s;}
-function statusLabel(v){return ({em_lactacao:"Em lactação",seca_apartada:"Seca / apartada",novilha:"Novilha",bezerra:"Bezerra",outro:"Outro"})[v]||v||"—";}\nfunction animalOptions(){return animals.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");}
+function statusLabel(v){return ({em_lactacao:"Em lactação",seca_apartada:"Seca / apartada",novilha:"Novilha",bezerra:"Bezerra",outro:"Outro"})[v]||v||"—";}
+function animalOptions(){return animals.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");}
 async function load(){
  const [ctx,summary,lotData]=await Promise.all([api("/api/contexto"),api("/api/pecuaria/leite/resumo?fazenda_id="+farmId),api("/api/pecuaria/leite/lotes?fazenda_id="+farmId)]);
  animals=summary.animais||[];lots=lotData.lotes||[];
@@ -138,7 +139,8 @@ async function init(){
  $("farm").innerHTML=farms.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join("");farmId=Number($("farm").value);
  const today=new Date().toISOString().slice(0,10);$("moveDate").value=today;$("statusDate").value=today;
  $("farm").addEventListener("change",async()=>{farmId=Number($("farm").value);try{await load();}catch(e){say(e.message);}});
- $("addAnimal").addEventListener("click",addAnimal);\n $("createLot").addEventListener("click",createLot);$("moveAnimal").addEventListener("click",moveAnimal);$("updateStatus").addEventListener("click",updateStatus);$("loadHistory").addEventListener("click",loadHistory);
+ $("addAnimal").addEventListener("click",addAnimal);
+ $("createLot").addEventListener("click",createLot);$("moveAnimal").addEventListener("click",moveAnimal);$("updateStatus").addEventListener("click",updateStatus);$("loadHistory").addEventListener("click",loadHistory);
  await load();
  $("profileAnimal").addEventListener("change",loadProfile);
  $("saveProfile").addEventListener("click",saveProfile);
