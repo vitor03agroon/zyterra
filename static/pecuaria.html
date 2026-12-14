@@ -55,9 +55,15 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
  </section>
  <section class="layout">
   <article class="panel">
-   <h2>Produção dos últimos 7 dias</h2>
-   <div class="chart-wrap"><canvas id="productionChart" aria-label="Gráfico de produção de leite dos últimos sete dias"></canvas></div>
-   <p class="sub">O gráfico considera os registros lançados. Dias sem lançamento aparecem com zero.</p>
+   <h2>Produção por período</h2>
+   <div class="form-grid" style="margin-bottom:10px">
+    <div><label for="chartType">Tipo de produção</label><select id="chartType"><option value="coletiva">Coletiva</option><option value="individual">Individual</option></select></div>
+    <div id="chartAnimalField" class="hidden"><label for="chartAnimal">Animal</label><select id="chartAnimal"></select></div>
+    <div><label for="chartStart">Data inicial</label><input id="chartStart" type="date"></div>
+    <div><label for="chartEnd">Data final</label><input id="chartEnd" type="date"></div>
+   </div>
+   <div class="actions" style="margin:0 0 10px"><button id="applyChart">Consultar período</button><button id="monthChart" class="secondary">Mês atual</button></div>
+   <div class="chart-wrap"><canvas id="productionChart" aria-label="Gráfico de produção no período selecionado"></canvas></div><p class="sub" id="chartSummary">Selecione o tipo e o período.</p>
   </article>
   <article class="panel">
    <h2>Registrar produção</h2>
@@ -105,7 +111,10 @@ async function init(){
  $("collectionType").addEventListener("change",()=>{$("animalField").classList.toggle("hidden",$("collectionType").value!=="individual");});
  $("createHerd").addEventListener("click",createHerd);
  $("saveProduction").addEventListener("click",saveProduction);
- $("addAnimal").addEventListener("click",addAnimal);
+ $("addAnimal").addEventListener("click",()=>{window.location.href="/gestao-rebanho";});
+ $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");});
+ $("applyChart").addEventListener("click",loadChart);
+ $("monthChart").addEventListener("click",()=>{const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);loadChart();});
  await load();
 }
 async function load(){
@@ -117,9 +126,20 @@ async function load(){
  $("lactating").textContent=data.em_lactacao;
  $("dry").textContent=data.secas_apartadas;
  $("todayLiters").textContent=Number(data.producao_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1});
+ $("chartAnimal").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("animalSelect").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("animalRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||"—")+'</td><td><span class="status">'+statusLabel(a.situacao)+'</span></td><td>'+Number(a.litros_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</td><td>'+(a.idade_dias===null?'—':Math.floor(a.idade_dias/365)+' anos')+'</td></tr>').join("");
- drawChart(data.serie_7_dias);
+ const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);await loadChart();
+}
+async function loadChart(){
+ try{
+  const type=$("chartType").value;
+  const animal=type==="individual"?"&animal_id="+$("chartAnimal").value:"";
+  const query="fazenda_id="+farmId+"&inicio="+$("chartStart").value+"&fim="+$("chartEnd").value+"&tipo="+type+animal;
+  const data=await api("/api/pecuaria/leite/producao/consulta?"+query);
+  drawChart(data.serie);
+  $("chartSummary").textContent=Number(data.total_litros).toLocaleString("pt-BR")+" L no período; média de "+Number(data.media_dia_com_registro).toLocaleString("pt-BR")+" L/dia com registro ("+data.dias_com_registro+" dias).";
+ }catch(e){$("chartSummary").textContent=e.message;}
 }
 function drawChart(items){
  const canvas=$("productionChart"),ctx=canvas.getContext("2d"),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
