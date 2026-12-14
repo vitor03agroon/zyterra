@@ -951,7 +951,22 @@ def api_irac():
 # ============================================================
 
 @app.get("/status")
-def status():
+def status(db: Session = Depends(get_db)):
+    """Health check real: confirma conectividade com o banco."""
+    from sqlalchemy import text
+
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "ok": False,
+                "app": "ZyTerra",
+                "database": False,
+            },
+        )
+
     return {
         "ok": True,
         "app": "ZyTerra online",
