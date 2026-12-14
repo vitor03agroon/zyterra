@@ -162,3 +162,23 @@ class SituacaoAnimalEvento(Base):
     motivo = Column(String(500), nullable=True)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# Ficha zootécnica complementar. Mantida em tabela própria para não alterar
+# nem sobrescrever os cadastros de animais já existentes.
+class FichaAnimalLeite(Base):
+    __tablename__ = "fichas_animais_leite"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    animal_id = Column(Integer, ForeignKey("animais_leite.id"), nullable=False, unique=True, index=True)
+    sexo = Column(String(20), nullable=True)
+    raca = Column(String(100), nullable=True)
+    identificador_externo = Column(String(100), nullable=True, index=True)
+    tipo_identificador = Column(String(30), nullable=True)
+    origem = Column(String(30), nullable=True)
+    data_entrada = Column(Date, nullable=True)
+    nome_pai = Column(String(120), nullable=True)
+    nome_mae = Column(String(120), nullable=True)
+    peso_kg = Column(Float, nullable=True)
+    observacoes = Column(Text, nullable=True)
+    atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
