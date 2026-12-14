@@ -52,6 +52,14 @@ button:hover{background:#102d4b}.farm{border-top:1px solid #eaecf0;padding:15px 
 </div>
 
 <section class="card" style="margin-top:18px">
+<h2>Integridade do banco de dados</h2>
+<p class="muted">Verificação somente leitura. Os resultados são visíveis apenas para a administração da plataforma.</p>
+<button type="button" id="btnDiagnostico">Executar diagnóstico</button>
+<div id="diagnosticoBanco" style="margin-top:14px" aria-live="polite" class="muted">Clique para consultar a integridade dos vínculos e propriedades.</div>
+</section>
+
+
+<section class="card" style="margin-top:18px">
 <h2>Criar usuário da propriedade</h2>
 <p class="muted">Cadastre o acesso individual e vincule-o a uma propriedade. A senha será definida por você e não ficará exposta nesta conversa.</p>
 <form id="userForm">
@@ -80,6 +88,31 @@ const box=document.getElementById("fazendas");box.innerHTML="";
 if(!f.fazendas.length){box.textContent="Nenhuma propriedade cadastrada.";return;}
 f.fazendas.forEach(x=>{const row=document.createElement("div");row.className="farm";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=x.nome;const sub=document.createElement("div");sub.className="muted";sub.textContent=x.identificador;left.append(strong,sub);const badge=document.createElement("span");badge.className="status";badge.textContent=x.status;row.append(left,badge);box.append(row);});
 }catch(e){document.getElementById("fazendas").textContent=e.message;if(e.message.includes("restrito")){document.getElementById("msg").textContent="Esta conta não possui perfil de administrador da plataforma.";}}}
+document.getElementById("btnDiagnostico").addEventListener("click",async()=>{
+ const box=document.getElementById("diagnosticoBanco");
+ box.textContent="Consultando banco de dados...";
+ try{
+  const r=await api("/api/admin/diagnostico-banco");
+  const labels={
+   vinculos_duplicados_fazenda_usuario:"Pares de vínculos duplicados",
+   vinculos_sem_usuario:"Vínculos sem usuário correspondente",
+   vinculos_sem_fazenda:"Vínculos sem propriedade correspondente",
+   usuarios_sem_vinculo_ativo:"Usuários sem vínculo ativo",
+   fazendas_ativas_sem_proprietario_ou_administrador:"Propriedades ativas sem proprietário ou administrador",
+   acessos_suporte_ativos_ja_expirados:"Acessos de suporte ativos já expirados"
+  };
+  const list=document.createElement("div");
+  Object.entries(r.diagnostico).forEach(([key,value])=>{
+   const row=document.createElement("div");
+   row.style.cssText="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #eaecf0";
+   const name=document.createElement("span");name.textContent=labels[key]||key;
+   const number=document.createElement("strong");number.textContent=String(value);
+   row.append(name,number);list.append(row);
+  });
+  box.replaceChildren(list);
+ }catch(err){box.textContent="Não foi possível executar o diagnóstico: "+err.message;}
+});
+
 document.getElementById("farmForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Salvando...";try{await api("/api/admin/fazendas",{method:"POST",body:JSON.stringify({nome:document.getElementById("nome").value,identificador:document.getElementById("identificador").value})});msg.textContent="Propriedade cadastrada.";e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
 
 document.getElementById("userForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("userMsg");msg.textContent="Criando usuário...";try{const result=await api("/api/admin/usuarios",{method:"POST",body:JSON.stringify({nome:document.getElementById("u-nome").value,email:document.getElementById("u-email").value,senha:document.getElementById("u-senha").value,fazenda_id:Number(document.getElementById("u-fazenda").value),papel:document.getElementById("u-papel").value})});msg.textContent="Usuário criado e vinculado com sucesso: "+result.usuario.email;e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
