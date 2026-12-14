@@ -990,7 +990,7 @@ def resumo_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual
                       "situacao": a.situacao, "litros_hoje": mapa.get(a.id, 0),
                       "idade_dias": (hoje - a.data_nascimento).days if a.data_nascimento else None})
     return {"ok": True, "total_animais": len(animais), "em_lactacao": total_lactacao,
-            "secas_apartadas": total_sec as, "producao_hoje": float(producao_hoje or 0),
+            "secas_apartadas": total_secas, "producao_hoje": float(producao_hoje or 0),
             "serie_7_dias": dias, "animais": lista}
 
 
