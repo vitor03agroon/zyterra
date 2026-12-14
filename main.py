@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from database.database import Base, engine, get_db
 from database.models import (
     Usuario, Fazenda, VinculoFazenda, AdministradorPlataforma,
-    AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
+    AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,\n    LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento,
 )
 
 
@@ -278,6 +278,21 @@ class RegistroProducaoLeite(BaseModel):
     sessao: str
     litros: float
     observacao: Optional[str] = None
+
+class CriarLoteRebanho(BaseModel):
+    nome: str
+    categoria: str = "geral"
+    descricao: Optional[str] = None
+
+class MovimentarAnimalLote(BaseModel):
+    lote_id: int
+    data: Optional[str] = None
+    observacao: Optional[str] = None
+
+class AtualizarSituacaoAnimal(BaseModel):
+    situacao: str
+    data_inicio: Optional[str] = None
+    motivo: Optional[str] = None
 
 
 
@@ -1129,6 +1144,173 @@ def registrar_producao_leite(dados: RegistroProducaoLeite, fazenda_id: int,
                         registro.id, fazenda_id, f"{dados.tipo_coleta}: {dados.litros} L")
     db.commit()
     return {"ok": True, "registro_id": registro.id}
+
+
+
+# ============================================================
+# REBANHO — LOTES, MOVIMENTAÇÕES E HISTÓRICO DE SITUAÇÃO
+# ============================================================
+
+SITUACOES_REBANHO = {"em_lactacao", "seca_apartada", "novilha", "bezerra", "outro"}
+CATEGORIAS_LOTE = {"lactacao", "secas", "novilhas", "bezerras", "pre_parto", "geral"}
+
+@app.get("/api/pecuaria/leite/lotes")
+def listar_lotes_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual),
+                       db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db)
+    lotes = db.query(LoteRebanho).filter(
+        LoteRebanho.fazenda_id == fazenda_id, LoteRebanho.ativo == 1
+    ).order_by(LoteRebanho.nome.asc()).all()
+    resultado = []
+    for lote in lotes:
+        quantidade = db.query(AnimalLoteEvento).filter(
+            AnimalLoteEvento.fazenda_id == fazenda_id,
+            AnimalLoteEvento.lote_id == lote.id,
+            AnimalLoteEvento.data_saida.is_(None)
+        ).count()
+        resultado.append({"id": lote.id, "nome": lote.nome,
+                          "categoria": lote.categoria, "descricao": lote.descricao,
+                          "quantidade_animais": quantidade})
+    return {"lotes": resultado}
+
+
+@app.post("/api/pecuaria/leite/lotes")
+def criar_lote_leite(dados: CriarLoteRebanho, fazenda_id: int,
+                     usuario: Usuario = Depends(obter_usuario_atual),
+                     db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    nome = dados.nome.strip()
+    if not nome or len(nome) > 100:
+        raise HTTPException(status_code=400, detail="Informe um nome de lote válido.")
+    if dados.categoria not in CATEGORIAS_LOTE:
+        raise HTTPException(status_code=400, detail="Categoria de lote inválida.")
+    existente = db.query(LoteRebanho).filter(
+        LoteRebanho.fazenda_id == fazenda_id,
+        LoteRebanho.nome == nome
+    ).first()
+    if existente:
+        raise HTTPException(status_code=409, detail="Já existe um lote com esse nome nesta propriedade.")
+    lote = LoteRebanho(fazenda_id=fazenda_id, nome=nome,
+                       categoria=dados.categoria,
+                       descricao=(dados.descricao or "").strip() or None)
+    db.add(lote)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "lote_rebanho_criado", "lote_rebanho",
+                        lote.id, fazenda_id, nome)
+    db.commit()
+    return {"ok": True, "lote": {"id": lote.id, "nome": lote.nome,
+                                  "categoria": lote.categoria, "quantidade_animais": 0}}
+
+
+@app.post("/api/pecuaria/leite/animais/{animal_id}/lote")
+def movimentar_animal_lote(animal_id: int, dados: MovimentarAnimalLote,
+                           fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    from datetime import date
+    animal = db.query(AnimalLeite).filter(
+        AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id,
+        AnimalLeite.ativo == 1
+    ).first()
+    lote = db.query(LoteRebanho).filter(
+        LoteRebanho.id == dados.lote_id, LoteRebanho.fazenda_id == fazenda_id,
+        LoteRebanho.ativo == 1
+    ).first()
+    if not animal or not lote:
+        raise HTTPException(status_code=404, detail="Animal ou lote não encontrado nesta propriedade.")
+    try:
+        data_evento = date.fromisoformat(dados.data) if dados.data else date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data de movimentação inválida.")
+    atual = db.query(AnimalLoteEvento).filter(
+        AnimalLoteEvento.fazenda_id == fazenda_id,
+        AnimalLoteEvento.animal_id == animal_id,
+        AnimalLoteEvento.data_saida.is_(None)
+    ).order_by(AnimalLoteEvento.data_entrada.desc()).first()
+    if atual and atual.lote_id == lote.id:
+        raise HTTPException(status_code=409, detail="Este animal já está neste lote.")
+    if atual:
+        if data_evento < atual.data_entrada:
+            raise HTTPException(status_code=400, detail="A data não pode ser anterior à entrada no lote atual.")
+        atual.data_saida = data_evento
+    evento = AnimalLoteEvento(
+        fazenda_id=fazenda_id, animal_id=animal_id, lote_id=lote.id,
+        data_entrada=data_evento, registrado_por=usuario.id,
+        observacao=(dados.observacao or "").strip() or None
+    )
+    db.add(evento)
+    registrar_auditoria(db, usuario.id, "animal_movimentado_lote", "animal_leite",
+                        animal_id, fazenda_id, f"Lote: {lote.nome}; data: {data_evento.isoformat()}")
+    db.commit()
+    return {"ok": True, "mensagem": f"Animal movimentado para {lote.nome}."}
+
+
+@app.post("/api/pecuaria/leite/animais/{animal_id}/situacao")
+def atualizar_situacao_animal(animal_id: int, dados: AtualizarSituacaoAnimal,
+                              fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual),
+                              db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    from datetime import date
+    if dados.situacao not in SITUACOES_REBANHO:
+        raise HTTPException(status_code=400, detail="Situação produtiva inválida.")
+    animal = db.query(AnimalLeite).filter(
+        AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id,
+        AnimalLeite.ativo == 1
+    ).first()
+    if not animal:
+        raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    try:
+        inicio = date.fromisoformat(dados.data_inicio) if dados.data_inicio else date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data de início inválida.")
+    if inicio > date.today():
+        raise HTTPException(status_code=400, detail="A data de início não pode estar no futuro.")
+    anterior = animal.situacao
+    if anterior == dados.situacao:
+        raise HTTPException(status_code=409, detail="O animal já está nesta situação.")
+    evento = SituacaoAnimalEvento(
+        fazenda_id=fazenda_id, animal_id=animal_id,
+        situacao_anterior=anterior, situacao_nova=dados.situacao,
+        data_inicio=inicio, motivo=(dados.motivo or "").strip() or None,
+        registrado_por=usuario.id
+    )
+    db.add(evento)
+    animal.situacao = dados.situacao
+    registrar_auditoria(db, usuario.id, "situacao_animal_alterada", "animal_leite",
+                        animal_id, fazenda_id, f"{anterior} -> {dados.situacao}")
+    db.commit()
+    return {"ok": True, "situacao_anterior": anterior, "situacao_atual": animal.situacao}
+
+
+@app.get("/api/pecuaria/leite/animais/{animal_id}/historico")
+def historico_animal_leite(animal_id: int, fazenda_id: int,
+                           usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db)
+    animal = db.query(AnimalLeite).filter(
+        AnimalLeite.id == animal_id, AnimalLeite.fazenda_id == fazenda_id
+    ).first()
+    if not animal:
+        raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    lotes = db.query(AnimalLoteEvento, LoteRebanho).join(
+        LoteRebanho, LoteRebanho.id == AnimalLoteEvento.lote_id
+    ).filter(AnimalLoteEvento.fazenda_id == fazenda_id,
+             AnimalLoteEvento.animal_id == animal_id).order_by(
+                 AnimalLoteEvento.data_entrada.desc()).all()
+    situacoes = db.query(SituacaoAnimalEvento).filter(
+        SituacaoAnimalEvento.fazenda_id == fazenda_id,
+        SituacaoAnimalEvento.animal_id == animal_id
+    ).order_by(SituacaoAnimalEvento.data_inicio.desc()).all()
+    return {
+        "animal": {"id": animal.id, "numero": animal.numero, "apelido": animal.apelido,
+                   "situacao_atual": animal.situacao},
+        "lotes": [{"nome": lote.nome, "entrada": evento.data_entrada.isoformat(),
+                   "saida": evento.data_saida.isoformat() if evento.data_saida else None,
+                   "observacao": evento.observacao} for evento, lote in lotes],
+        "situacoes": [{"anterior": e.situacao_anterior, "nova": e.situacao_nova,
+                       "data_inicio": e.data_inicio.isoformat(), "motivo": e.motivo}
+                      for e in situacoes]
+    }
 
 
 # ============================================================
