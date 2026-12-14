@@ -63,11 +63,11 @@
       </button>
       <div class="property-select" title="A seleção de propriedade será habilitada quando o cadastro de propriedades estiver disponível">
         <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 9h.01M15 9h.01"/></svg>
-        <span>Propriedade não selecionada</span>
+        <span id="propertyName">Carregando propriedade...</span>
       </div>
       <div class="user-menu">
         <div class="avatar" id="userAvatar">ZY</div>
-        <div class="user-copy"><span class="user-name" id="userName">Usuário</span><span class="user-role">Acesso à plataforma</span></div>
+        <div class="user-copy"><span class="user-name" id="userName">Usuário</span><span class="user-role" id="userRole">Carregando perfil...</span></div>
       </div>
       <button class="logout" type="button" onclick="sair()" title="Sair">Sair</button>
     </header>
@@ -127,6 +127,25 @@
       const name=(user.nome||"Usuário").trim();
       document.getElementById("userName").textContent=name;
       document.getElementById("userAvatar").textContent=name.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase();
+
+      const token=obterToken();
+      const response=await fetch("/api/contexto",{headers:{"Authorization":"Bearer "+token}});
+      if(!response.ok)throw new Error("Não foi possível carregar o vínculo da propriedade.");
+      const contexto=await response.json();
+      const propriedade=document.getElementById("propertyName");
+      const perfil=document.getElementById("userRole");
+      if(contexto.propriedades && contexto.propriedades.length===1){
+        propriedade.textContent=contexto.propriedades[0].nome;
+        perfil.textContent=contexto.propriedades[0].papel_label;
+        document.querySelector(".property-select").title="Propriedade vinculada ao seu usuário";
+      }else if(contexto.propriedades && contexto.propriedades.length>1){
+        propriedade.textContent=contexto.propriedades.length+" propriedades vinculadas";
+        perfil.textContent="Acesso a propriedades";
+        document.querySelector(".property-select").title="Seu usuário possui mais de uma propriedade vinculada.";
+      }else{
+        propriedade.textContent="Nenhuma propriedade vinculada";
+        perfil.textContent=contexto.is_platform_admin?"Administrador ZyTerra":"Acesso sem propriedade";
+      }
     }catch(error){console.error("Não foi possível carregar o perfil.",error);}
   })();
   document.getElementById("globalSearch").addEventListener("keydown",function(event){
