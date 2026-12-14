@@ -112,6 +112,27 @@ document.getElementById("btnDiagnostico").addEventListener("click",async()=>{
    row.append(name,number);list.append(row);
   });
   box.replaceChildren(list);
+
+  if(r.usuarios_comuns_sem_vinculo_lista && r.usuarios_comuns_sem_vinculo_lista.length){
+   const title=document.createElement("h3");
+   title.textContent="Usuários que precisam de revisão";
+   title.style.margin="18px 0 8px";
+   box.append(title);
+   const note=document.createElement("p");
+   note.className="muted";
+   note.textContent="Contas sem propriedade ativa vinculada. Nenhuma alteração foi feita nesses usuários.";
+   box.append(note);
+   r.usuarios_comuns_sem_vinculo_lista.forEach(user=>{
+    const row=document.createElement("div");
+    row.style.cssText="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #eaecf0";
+    const identity=document.createElement("div");
+    const name=document.createElement("strong");name.textContent=user.nome;
+    const email=document.createElement("div");email.className="muted";email.textContent=user.email;
+    identity.append(name,email);
+    const id=document.createElement("span");id.className="muted";id.textContent="ID "+user.id;
+    row.append(identity,id);box.append(row);
+   });
+  }
  }catch(err){box.textContent="Não foi possível executar o diagnóstico: "+err.message;}
 });
 
