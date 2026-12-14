@@ -80,9 +80,9 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   </article>
  </section>
  <section class="panel" style="margin-top:16px">
-  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Média de produção por animal</h2><span class="sub">Litros por dia no período selecionado</span></div>
-  <div class="table-wrap"><table><thead><tr><th>Número</th><th>Animal</th><th>Média diária</th></tr></thead><tbody id="animalAverageRows"><tr><td colspan="3">Carregando médias...</td></tr></tbody></table></div>
-  <p class="sub" id="animalAverageNote" style="margin-top:10px">Média calculada sobre os dias do período selecionado, usando somente produção individual.</p>
+  <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Média de produção por animal</h2><span class="sub">Média dos últimos 30 dias</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Número</th><th>Animal</th><th>Média (30 dias)</th></tr></thead><tbody id="animalAverageRows"><tr><td colspan="3">Carregando médias...</td></tr></tbody></table></div>
+  <p class="sub" id="animalAverageNote" style="margin-top:10px">Total individual produzido nos últimos 30 dias dividido por 30.</p>
  </section>
 </div>
 <div id="messageGlobal" role="status"></div>
@@ -152,11 +152,16 @@ async function loadChart(){
 }
 async function loadRanking(){
  try{
-  const query="fazenda_id="+farmId+"&inicio="+$("chartStart").value+"&fim="+$("chartEnd").value;
+  // Janela fixa dos últimos 30 dias, independente do período escolhido no gráfico.
+  const fim=new Date();
+  const inicio=new Date(fim);
+  inicio.setDate(inicio.getDate()-29);
+  const toLocalDate=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const query="fazenda_id="+farmId+"&inicio="+toLocalDate(inicio)+"&fim="+toLocalDate(fim);
   const data=await api("/api/pecuaria/leite/ranking?"+query);
   const rows=data.ranking||[];
   $("animalAverageRows").innerHTML=rows.map(a=>'<tr><td>'+a.numero+'</td><td>Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</td><td><strong>'+(Number(a.litros_periodo)/30).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:2})+' L/dia</strong></td></tr>').join("")||'<tr><td colspan="3">Nenhum animal cadastrado.</td></tr>';
-  $("animalAverageNote").textContent="Média de produção nos últimos 30 dias: total individual dividido por 30. A comparação entre períodos ajuda a identificar variações produtivas. Produção coletiva excluída.";
+  $("animalAverageNote").textContent="Cálculo: produção individual acumulada nos últimos 30 dias dividida por 30. A janela é fixa e não muda com o período selecionado no gráfico. Produção coletiva excluída.";
  }catch(e){$("animalAverageRows").innerHTML='<tr><td colspan="3">'+esc(e.message)+'</td></tr>';}
 }
 function setCalendarView(view){
