@@ -819,6 +819,18 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
         ProducaoLeite.fazenda_id.in_(fazenda_ids),
         ProducaoLeite.data_producao >= inicio_mes,
         ProducaoLeite.data_producao <= hoje).scalar() or 0
+    receitas_mes = db.query(func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id.in_(fazenda_ids),
+        MovimentacaoFinanceiraLeite.tipo == "receita",
+        MovimentacaoFinanceiraLeite.status == "realizado",
+        MovimentacaoFinanceiraLeite.data_movimento >= inicio_mes,
+        MovimentacaoFinanceiraLeite.data_movimento <= hoje).scalar() or 0
+    despesas_mes = db.query(func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id.in_(fazenda_ids),
+        MovimentacaoFinanceiraLeite.tipo == "despesa",
+        MovimentacaoFinanceiraLeite.status == "realizado",
+        MovimentacaoFinanceiraLeite.data_movimento >= inicio_mes,
+        MovimentacaoFinanceiraLeite.data_movimento <= hoje).scalar() or 0
     em_lactacao = db.query(func.count(AnimalLeite.id)).filter(
         AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1,
         AnimalLeite.situacao == "em_lactacao").scalar() or 0
@@ -836,6 +848,9 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
             "em_lactacao": int(em_lactacao), "secas_apartadas": int(secas_apartadas),
             "registros_producao": int(registros_producao),
             "producao_hoje": float(producao_hoje), "producao_mes": float(producao_mes),
+            "receitas_realizadas_mes": float(receitas_mes),
+            "despesas_realizadas_mes": float(despesas_mes),
+            "saldo_realizado_mes": float(receitas_mes - despesas_mes),
             "alertas_disponiveis": False,
             "serie_7_dias": serie,
             "registros_analises": None, "analises_integradas": False}
