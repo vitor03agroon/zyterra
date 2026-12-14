@@ -578,6 +578,45 @@ def consultar_auditoria_fazenda(fazenda_id: int,
     } for r in registros]}
 
 
+# CONTEXTO DA PROPRIEDADE DO USUÁRIO
+# ============================================================
+
+@app.get("/api/contexto")
+def obter_contexto(usuario: Usuario = Depends(obter_usuario_atual),
+                   db: Session = Depends(get_db)):
+    admin_plataforma = db.query(AdministradorPlataforma).filter(
+        AdministradorPlataforma.usuario_id == usuario.id,
+        AdministradorPlataforma.ativo == 1
+    ).first() is not None
+
+    vinculos = db.query(VinculoFazenda, Fazenda).join(
+        Fazenda, Fazenda.id == VinculoFazenda.fazenda_id
+    ).filter(
+        VinculoFazenda.usuario_id == usuario.id,
+        VinculoFazenda.ativo == 1,
+        Fazenda.status == "ativa"
+    ).order_by(Fazenda.nome.asc()).all()
+
+    papeis = {
+        "proprietario": "Proprietário",
+        "administrador": "Administrador da propriedade",
+        "gerente": "Gerente",
+        "tecnico": "Técnico",
+        "funcionario": "Funcionário",
+        "leitura": "Somente leitura",
+    }
+
+    return {
+        "is_platform_admin": admin_plataforma,
+        "propriedades": [{
+            "id": fazenda.id,
+            "nome": fazenda.nome,
+            "papel": vinculo.papel,
+            "papel_label": papeis.get(vinculo.papel, "Usuário")
+        } for vinculo, fazenda in vinculos]
+    }
+
+
 # PERFIL
 # ============================================================
 
