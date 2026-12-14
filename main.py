@@ -278,7 +278,7 @@ def login_usuario(
         "ok": True,
         "access_token": token,
         "token_type": "bearer",
-        "usuario": {
+        "is_platform_admin": db.query(AdministradorPlataforma).filter(\n            AdministradorPlataforma.usuario_id == usuario.id,\n            AdministradorPlataforma.ativo == 1\n        ).first() is not None,\n        "usuario": {
             "id": usuario.id,
             "nome": usuario.nome,
             "email": usuario.email,
@@ -636,9 +636,14 @@ def cadastro():
     return file_response("cadastro.html")
 
 
+@app.get("/admin", response_class=HTMLResponse)
+def admin_painel():
+    return file_response("admin.html")
+
+
 @app.get("/painel", response_class=HTMLResponse)
 def painel():
-    return file_response("index.html")
+    return file_response("admin.html") if False else file_response("index.html")
 
 
 @app.get("/perfil", response_class=HTMLResponse)
