@@ -238,3 +238,84 @@ As rotas são propostas, não implementadas. Cada endpoint precisa de validaçã
 - Regras de sessão e fechamento de cada propriedade.
 
 **Decisão de produto:** iniciar com coleta manual individual e coletiva, já usando o mesmo modelo de eventos que receberá dados automáticos no futuro. Assim, a integração entra sem reconstruir o módulo.
+
+
+## 13. Requisitos funcionais detalhados — experiência do produtor
+
+### 13.1 Cadastro simples do rebanho
+- No início da configuração, o produtor informa quantas vacas possui. Exemplo: 23.
+- O sistema cria 23 fichas individuais, cada uma com número sequencial único dentro da propriedade.
+- Apelido/nome é opcional; o número permanece como identificador principal e não pode ser reutilizado após baixa.
+- Cada ficha pode receber brinco, código eletrônico ou outro identificador externo, sem perder o número ZyTerra.
+- O produtor pode adicionar novos animais, registrar nascimento, compra, venda, morte ou transferência, mantendo histórico e total atual do rebanho.
+- O total de vacas deve ser separado por situação: em lactação, seca/apartada, novilha, bezerra e outras categorias configuráveis. Não somar categorias incompatíveis como se fossem todas vacas em produção.
+
+### 13.2 Ficha individual do animal
+Cada animal terá uma tela com:
+- Número e apelido opcional, raça, data de nascimento e idade calculada.
+- Situação produtiva: em lactação, seca/apartada, pré-parto ou outra situação configurada.
+- Data do último parto, lactação atual e histórico de lactações.
+- Produção diária e histórico por sessão, com gráfico individual.
+- Histórico de suplemento/dieta, capim, piquete e mudanças de manejo.
+- Eventos sanitários e reprodutivos, quando habilitados.
+
+A idade de bezerros será calculada pela data de nascimento, exibida em meses e anos conforme a faixa etária. A data de nascimento é dado de origem; a idade não deve ser digitada como valor fixo.
+
+### 13.3 Registro de produção e gráficos
+- Visão geral com produção total da fazenda no dia, semana e mês.
+- Parcial do dia atual, indicando quais sessões já foram lançadas e quais estão pendentes.
+- Gráfico de produção total por dia/semana/mês e comparação entre períodos selecionados.
+- Ranking/lista individual por vaca: litros no dia, média móvel e tendência, sempre com período explícito.
+- Filtros por lote, situação de lactação, piquete e intervalo de datas.
+- Ao alternar entre coleta individual e coletiva, o painel deve mostrar claramente a origem dos dados e impedir dupla contagem.
+- Indicadores devem distinguir produção observada, estimada e parcial. Não comparar um dia incompleto com um dia fechado sem sinalização.
+
+### 13.4 Manejo de alimentação e pastagem
+O produtor poderá registrar, com data de início e fim ou vigência:
+- Suplemento oferecido, marca/produto, tipo, quantidade, unidade e categoria/lote/animais atendidos.
+- Empresa/fornecedor onde comprou, data da compra, custo e observações, se informados.
+- Capim/pastagem utilizada, espécie ou cultivar quando conhecida, área e condição observada.
+- Piquete utilizado por lote ou animal, com datas de entrada e saída.
+- Mudanças de suplemento, capim ou piquete associadas à linha do tempo de produção.
+
+O histórico permitirá comparar períodos antes/depois de uma mudança e observar associação com produção. A interface deve dizer que a comparação é observacional: não afirmar que um suplemento ou capim causou aumento de leite sem análise adequada e controle de outros fatores.
+
+### 13.5 Cotação regional do leite — assistente de inteligência
+- O produtor informa a localização da fazenda (município/UF; coordenadas apenas se consentidas) e, se possível, o laticínio/comprador e o padrão de pagamento utilizado.
+- O serviço apresenta atualização semanal com data de referência, região abrangida, unidade (por exemplo, R$/litro), fonte e link para consulta.
+- Priorizar fontes públicas e reconhecidas, como levantamentos oficiais/setoriais disponíveis para a região. Quando não houver dado local confiável, ampliar a região explicitamente e informar que é uma referência regional, não uma cotação garantida da fazenda.
+- Separar preço observado/publicado de estimativa ou projeção. Nunca inventar preço nem afirmar que a IA consultou uma fonte quando não houve consulta.
+- A IA resume tendência, variação semanal e fatores publicados que ajudem a interpretar o mercado; deve citar fontes e data de coleta.
+- A cotação não substitui proposta comercial nem contrato do laticínio. O preço efetivo pode variar por qualidade, volume, bonificações, frete e negociação.
+- Guardar histórico semanal para gráfico de evolução e comparação com o valor efetivamente recebido pelo produtor, quando ele cadastrar esse valor.
+
+### 13.6 Painel inicial sugerido
+1. Total de animais cadastrados e distribuição por situação produtiva.
+2. Litros produzidos hoje e parcial por sessão.
+3. Produção acumulada da semana e do mês.
+4. Gráfico geral da produção.
+5. Lista das vacas em lactação com produção individual.
+6. Vacas secas/apartadas e previsão de eventos cadastrados.
+7. Últimas mudanças de suplemento, pastagem e piquete.
+8. Cotação regional semanal, com fonte e data.
+9. Alertas de dados pendentes, quedas de produção e sincronização.
+
+## 14. Entidades adicionais e campos necessários
+
+- **animais:** numero_interno, apelido, data_nascimento, sexo, raça, identificadores_externos, status_rebanho.
+- **situacoes_produtivas / historico_situacao_animal:** situação, início, fim e motivo; permitir reconstruir o estado em qualquer data.
+- **manejos_alimentares:** produto/suplemento, fornecedor, quantidade, unidade, custo opcional, lote/animal e vigência.
+- **pastagens:** espécie/cultivar, identificação e observações.
+- **piquetes:** identificação, área opcional e cadastro da propriedade.
+- **movimentacoes_piquete:** animal/lote, piquete, entrada e saída.
+- **cotacoes_leite:** região, preço, unidade, período de referência, fonte, URL, coletado_em, tipo (observado/estimado) e observações.
+- **precos_recebidos_leite:** valor efetivamente recebido, comprador, competência, volume e componentes/bonificações quando informados.
+
+## 15. Regras de produto prioritárias
+
+- O número individual da vaca é obrigatório; apelido é opcional.
+- O cadastro inicial pode ser feito em lote a partir da quantidade informada, mas o produtor deve completar os dados de cada animal para obter análises individuais confiáveis.
+- A produção individual só aparece para animais com medições individuais. Registros coletivos aparecem no painel do lote/fazenda, sem atribuição fictícia a cada vaca.
+- A situação “em lactação” ou “seca/apartada” deve ter histórico temporal, não ser apenas um campo que apaga a situação anterior.
+- Toda alteração de suplemento, capim e piquete precisa de data de vigência para permitir comparações históricas.
+- A cotação semanal precisa mostrar fonte, data e região; sem fonte adequada, mostrar indisponibilidade em vez de fabricar um número.
