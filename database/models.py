@@ -121,3 +121,44 @@ class ProducaoLeite(Base):
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     observacao = Column(Text, nullable=True)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# ============================================================
+# PECUÁRIA — LOTES E HISTÓRICO DO REBANHO
+# ============================================================
+class LoteRebanho(Base):
+    __tablename__ = "lotes_rebanho"
+    __table_args__ = (UniqueConstraint("fazenda_id", "nome", name="uq_lote_fazenda_nome"),)
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    nome = Column(String(100), nullable=False)
+    categoria = Column(String(30), nullable=False, default="geral")
+    descricao = Column(String(500), nullable=True)
+    ativo = Column(Integer, nullable=False, default=1)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class AnimalLoteEvento(Base):
+    __tablename__ = "animal_lote_eventos"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    animal_id = Column(Integer, ForeignKey("animais_leite.id"), nullable=False, index=True)
+    lote_id = Column(Integer, ForeignKey("lotes_rebanho.id"), nullable=False, index=True)
+    data_entrada = Column(Date, nullable=False)
+    data_saida = Column(Date, nullable=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    observacao = Column(String(500), nullable=True)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class SituacaoAnimalEvento(Base):
+    __tablename__ = "situacao_animal_eventos"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    animal_id = Column(Integer, ForeignKey("animais_leite.id"), nullable=False, index=True)
+    situacao_anterior = Column(String(30), nullable=True)
+    situacao_nova = Column(String(30), nullable=False)
+    data_inicio = Column(Date, nullable=False)
+    motivo = Column(String(500), nullable=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
