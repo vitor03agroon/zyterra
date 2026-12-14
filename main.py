@@ -284,7 +284,8 @@ def login_usuario(
         "is_platform_admin": db.query(AdministradorPlataforma).filter(
             AdministradorPlataforma.usuario_id == usuario.id,
             AdministradorPlataforma.ativo == 1
-        ).first() is not None,\n        "usuario": {
+        ).first() is not None,
+        "usuario": {
             "id": usuario.id,
             "nome": usuario.nome,
             "email": usuario.email,
