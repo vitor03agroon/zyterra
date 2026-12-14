@@ -182,3 +182,21 @@ class FichaAnimalLeite(Base):
     peso_kg = Column(Float, nullable=True)
     observacoes = Column(Text, nullable=True)
     atualizado_em = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+# ============================================================
+# FINANCEIRO RURAL — LANÇAMENTOS POR PROPRIEDADE
+# ============================================================
+class MovimentacaoFinanceiraLeite(Base):
+    __tablename__ = "movimentacoes_financeiras_leite"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    tipo = Column(String(10), nullable=False, index=True)
+    categoria = Column(String(80), nullable=False)
+    descricao = Column(String(240), nullable=False)
+    valor = Column(Float, nullable=False)
+    data_movimento = Column(Date, nullable=False, index=True)
+    status = Column(String(20), nullable=False, default="realizado")
+    contraparte = Column(String(160), nullable=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
