@@ -53,34 +53,6 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   <article class="panel"><div class="stat-label">Secas / apartadas</div><div class="stat-value" id="dry">0</div></article>
   <article class="panel"><div class="stat-label">Produção de hoje</div><div class="stat-value"><span id="todayLiters">0</span> <small style="font-size:13px">L</small></div></article>
  </section>
- <section class="panel" style="margin-bottom:16px">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-   <div><h2 style="margin-bottom:4px">Calendário da produção</h2><p class="sub">Consulte os totais por dia ou acompanhe o fechamento do mês.</p></div>
-   <div class="actions" style="margin:0"><button id="calendarDailyTab" type="button">Visão diária</button><button id="calendarMonthlyTab" type="button" class="secondary">Visão mensal</button></div>
-  </div>
-  <div id="calendarDaily" style="margin-top:16px">
-   <div class="form-grid" style="max-width:650px">
-    <div><label for="calendarDay">Selecionar dia</label><input id="calendarDay" type="date"></div>
-    <div style="display:flex;align-items:end"><button id="calendarDayToday" type="button" class="secondary">Hoje</button></div>
-   </div>
-   <div class="stats" style="margin:14px 0">
-    <article class="panel"><div class="stat-label">Total do dia</div><div class="stat-value" id="calendarDayTotal">—</div></article>
-    <article class="panel"><div class="stat-label">Produção individual</div><div class="stat-value" id="calendarDayIndividual">—</div></article>
-    <article class="panel"><div class="stat-label">Produção coletiva</div><div class="stat-value" id="calendarDayCollective">—</div></article>
-    <article class="panel"><div class="stat-label">Registros do dia</div><div class="stat-value" id="calendarDayEntries">—</div></article>
-   </div>
-   <p class="sub" id="calendarDayNote">Selecione uma data para consultar a produção.</p>
-  </div>
-  <div id="calendarMonthly" class="hidden" style="margin-top:16px">
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:420px;margin-bottom:12px">
-    <button id="calendarPrevMonth" class="secondary" type="button" aria-label="Mês anterior">Anterior</button>
-    <strong id="calendarMonthTitle" style="color:#163b63"></strong>
-    <button id="calendarNextMonth" class="secondary" type="button" aria-label="Próximo mês">Próximo</button>
-   </div>
-   <div id="productionMonthGrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px"></div>
-   <p class="sub" id="calendarMonthNote" style="margin-top:12px">Selecione um dia para abrir o detalhamento diário.</p>
-  </div>
- </section>
  <section class="layout">
   <article class="panel">
    <h2>Produção por período</h2>
@@ -122,7 +94,7 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
 </main>
 <script src="/static/js/auth.js"></script>
 <script>
-let farmId=null, summary=null, farms=[], calendarMonth=new Date();
+let farmId=null, summary=null, farms=[];
 const $=id=>document.getElementById(id);
 const token=()=>obterToken();
 async function api(path,options={}) {
@@ -146,14 +118,14 @@ async function init(){
  $("saveProduction").addEventListener("click",saveProduction);
  $("addAnimal").addEventListener("click",()=>{window.location.href="/gestao-rebanho";});
  $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");});
- $("calendarDay").value=new Date().toISOString().slice(0,10);
- const now=new Date();calendarMonth=new Date(now.getFullYear(),now.getMonth(),1);
- $("calendarDay").addEventListener("change",loadCalendarDay);
- $("calendarDayToday").addEventListener("click",()=>{$("calendarDay").value=new Date().toISOString().slice(0,10);loadCalendarDay();});
- $("calendarDailyTab").addEventListener("click",()=>setCalendarView("daily"));
- $("calendarMonthlyTab").addEventListener("click",()=>setCalendarView("monthly"));
- $("calendarPrevMonth").addEventListener("click",()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1);loadCalendarMonth();});
- $("calendarNextMonth").addEventListener("click",()=>{calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);loadCalendarMonth();});
+
+
+
+
+
+
+
+
  $("applyChart").addEventListener("click",loadChart);
  $("monthChart").addEventListener("click",()=>{const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);loadChart();});
  await load();
@@ -170,7 +142,7 @@ async function load(){
  $("chartAnimal").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("animalSelect").innerHTML=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("animalRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||"—")+'</td><td><span class="status">'+statusLabel(a.situacao)+'</span></td><td>'+Number(a.litros_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1})+' L</td><td>'+(a.idade_dias===null?'—':Math.floor(a.idade_dias/365)+' anos')+'</td></tr>').join("");
- const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);await loadChart();await loadCalendarDay();await loadCalendarMonth();
+ const n=new Date();$("chartStart").value=new Date(n.getFullYear(),n.getMonth(),1).toISOString().slice(0,10);$("chartEnd").value=n.toISOString().slice(0,10);await loadChart();
 }
 async function loadChart(){
  try{
