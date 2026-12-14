@@ -22,7 +22,7 @@ from database.models import (
     AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
     LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento, FichaAnimalLeite,
     MovimentacaoFinanceiraLeite,
-    EventoZootecnicoLeite,
+    EventoZootecnicoLeite, PrecoLeiteRecebido,
 )
 
 
@@ -59,6 +59,13 @@ class MovimentacaoFinanceiraDados(BaseModel):
     data_movimento: str
     status: str = "realizado"
     contraparte: Optional[str] = None
+
+class PrecoLeiteRecebidoDados(BaseModel):
+    competencia: str
+    preco_litro: float
+    comprador: Optional[str] = None
+    volume_litros: Optional[float] = None
+    observacao: Optional[str] = None
 
 
 
@@ -2019,6 +2026,72 @@ Quando necessário, procure um profissional habilitado.
         "categoria": categoria,
         "resposta": resposta_md,
     }
+
+
+
+# ============================================================
+# INTELIGÊNCIA DE MERCADO — HISTÓRICO PRÓPRIO DA FAZENDA
+# ============================================================
+
+@app.get("/api/pecuaria/leite/precos-recebidos")
+def listar_precos_leite_recebidos(fazenda_id: int,
+                                  usuario: Usuario = Depends(obter_usuario_atual),
+                                  db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db)
+    registros = db.query(PrecoLeiteRecebido).filter(
+        PrecoLeiteRecebido.fazenda_id == fazenda_id
+    ).order_by(PrecoLeiteRecebido.competencia.desc(),
+               PrecoLeiteRecebido.id.desc()).limit(36).all()
+    return {"registros": [{
+        "id": x.id,
+        "competencia": x.competencia.strftime("%Y-%m"),
+        "preco_litro": float(x.preco_litro),
+        "comprador": x.comprador,
+        "volume_litros": float(x.volume_litros) if x.volume_litros is not None else None,
+        "observacao": x.observacao,
+        "criado_em": x.criado_em.isoformat() if x.criado_em else None
+    } for x in registros]}
+
+
+@app.post("/api/pecuaria/leite/precos-recebidos")
+def registrar_preco_leite_recebido(dados: PrecoLeiteRecebidoDados,
+                                   fazenda_id: int,
+                                   usuario: Usuario = Depends(obter_usuario_atual),
+                                   db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    try:
+        partes = dados.competencia.split("-")
+        if len(partes) != 2:
+            raise ValueError()
+        competencia = date(int(partes[0]), int(partes[1]), 1)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Informe a competência no formato AAAA-MM.")
+    if not 0.01 <= dados.preco_litro <= 1000:
+        raise HTTPException(status_code=400, detail="Informe um preço por litro entre R$ 0,01 e R$ 1.000,00.")
+    if dados.volume_litros is not None and not 0 < dados.volume_litros <= 100000000:
+        raise HTTPException(status_code=400, detail="Informe um volume válido em litros.")
+    comprador = (dados.comprador or "").strip() or None
+    observacao = (dados.observacao or "").strip() or None
+    if comprador and len(comprador) > 160:
+        raise HTTPException(status_code=400, detail="O nome do comprador deve ter até 160 caracteres.")
+    if observacao and len(observacao) > 1000:
+        raise HTTPException(status_code=400, detail="A observação deve ter até 1.000 caracteres.")
+    item = PrecoLeiteRecebido(
+        fazenda_id=fazenda_id,
+        competencia=competencia,
+        preco_litro=float(dados.preco_litro),
+        comprador=comprador,
+        volume_litros=float(dados.volume_litros) if dados.volume_litros is not None else None,
+        observacao=observacao,
+        registrado_por=usuario.id
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {"mensagem": "Preço recebido registrado no histórico da fazenda.",
+            "id": item.id, "competencia": item.competencia.strftime("%Y-%m"),
+            "preco_litro": float(item.preco_litro)}
 
 
 # ============================================================
