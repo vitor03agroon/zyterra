@@ -4,220 +4,153 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#163b63">
-  <title>ZyTerra — Painel</title>
+  <title>ZyTerra | Área de trabalho</title>
   <style>
-    :root {
-      --blue: #163b63;
-      --blue-2: #244f78;
-      --green: #168451;
-      --green-soft: #e8f4ee;
-      --page: #f2f7fb;
-      --surface: #ffffff;
-      --surface-soft: #f7fbfd;
-      --text: #17324d;
-      --muted: #6b7f91;
-      --line: #dce7ee;
-      --shadow: 0 8px 24px rgba(22, 59, 99, .055);
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 28px clamp(18px, 3vw, 48px) 48px;
-      color: var(--text);
-      background: var(--page);
-      font-family: Inter, "Segoe UI", Arial, sans-serif;
-    }
-    a { color: inherit; }
-    .shell { width: min(1420px, 100%); margin: 0 auto; }
-    .brandbar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 24px; margin-bottom: 28px;
-    }
-    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
-    .brand-mark {
-      width: 42px; height: 42px; display: grid; place-items: center;
-      color: var(--green); border-right: 1px solid #cbd9e3; padding-right: 13px;
-    }
-    .brand-mark svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-    .brand-name { color: var(--blue); font-size: 27px; font-weight: 750; letter-spacing: -.8px; }
-    .brand-subtitle {
-      padding-left: 17px; border-left: 1px solid #cbd9e3;
-      color: var(--muted); font-size: 10px; line-height: 1.55;
-      letter-spacing: 1.55px; text-transform: uppercase;
-    }
-    .brand-note {
-      color: #8a9aa8; font-size: 10px; letter-spacing: 1.15px;
-      text-transform: uppercase; text-align: right;
-    }
-    .welcome {
-      display: flex; align-items: end; justify-content: space-between;
-      gap: 18px; margin: 0 0 22px;
-    }
-    .eyebrow {
-      margin: 0 0 7px; color: var(--green); font-size: 11px;
-      font-weight: 750; letter-spacing: 1.5px; text-transform: uppercase;
-    }
-    h1 { margin: 0; color: var(--blue); font-size: clamp(25px, 3vw, 34px); letter-spacing: -.8px; }
-    .welcome p:last-child { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
-    .topnav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; }
-    .topnav a {
-      padding: 9px 15px; border: 1px solid var(--line); border-radius: 999px;
-      background: var(--surface); color: var(--blue); text-decoration: none;
-      font-size: 13px; font-weight: 600; transition: .18s ease;
-    }
-    .topnav a:hover, .topnav a.active {
-      border-color: var(--blue); background: var(--blue); color: white;
-    }
-    .section {
-      margin: 0 0 20px; padding: 21px;
-      border: 1px solid #e1ebf1; border-radius: 17px;
-      background: rgba(255,255,255,.78); box-shadow: var(--shadow);
-    }
-    .section-heading {
-      display: flex; align-items: center; gap: 11px; margin: 0 0 17px;
-      color: var(--blue); font-size: 17px; font-weight: 750;
-    }
-    .section-heading::before {
-      content: ""; width: 4px; height: 19px; flex: 0 0 4px;
-      border-radius: 5px; background: var(--green);
-    }
-    .module-grid {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;
-    }
-    .module {
-      min-height: 166px; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 13px;
-      padding: 18px 12px; border: 1px solid #e4edf2; border-radius: 13px;
-      background: linear-gradient(145deg, #f9fcfe, #f0f7fb);
-      text-decoration: none; text-align: center;
-      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
-    }
-    .module:hover {
-      transform: translateY(-3px); border-color: #b8d6c7;
-      box-shadow: 0 10px 22px rgba(22, 59, 99, .09);
-    }
-    .module-icon {
-      width: 58px; height: 58px; display: grid; place-items: center;
-      color: var(--blue);
-    }
-    .module-icon.green { color: var(--green); }
-    .module-icon svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .module-title { color: var(--blue); font-size: 14px; font-weight: 700; line-height: 1.3; }
-    .module-description { max-width: 190px; color: var(--muted); font-size: 11px; line-height: 1.45; }
-    .lower-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
-    .info-panel {
-      padding: 20px; border: 1px solid #e1ebf1; border-radius: 16px;
-      background: var(--surface); box-shadow: var(--shadow);
-    }
-    .info-panel h2 {
-      margin: 0 0 8px; color: var(--blue); font-size: 15px;
-    }
-    .info-panel p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-    .quick-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
-    .quick-links a {
-      padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px;
-      color: var(--blue); text-decoration: none; font-size: 12px; font-weight: 650;
-    }
-    .quick-links a:hover { border-color: var(--green); color: var(--green); }
-    .footer {
-      margin-top: 24px; color: #91a0ad; text-align: center;
-      font-size: 10px; letter-spacing: .7px;
-    }
-    @media (max-width: 900px) {
-      .module-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .brand-note { display: none; }
-    }
-    @media (max-width: 620px) {
-      body { padding: 19px 14px 30px; }
-      .brandbar { margin-bottom: 22px; }
-      .brand-name { font-size: 23px; }
-      .brand-subtitle { font-size: 8px; letter-spacing: 1px; padding-left: 11px; }
-      .welcome { align-items: start; }
-      .section { padding: 15px; }
-      .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-      .module { min-height: 145px; padding: 14px 8px; }
-      .lower-grid { grid-template-columns: 1fr; }
-    }
+    :root{--blue:#163b63;--blue-dark:#102b47;--green:#168451;--green-soft:#e9f4ee;--page:#f4f7f9;--surface:#fff;--line:#e1e8ed;--text:#172b3d;--muted:#71808d;--shadow:0 2px 8px rgba(18,43,65,.055);--radius:12px}
+    *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font-family:Inter,"Segoe UI",Arial,sans-serif;font-size:14px}a{color:inherit;text-decoration:none}button,input{font:inherit}
+    .app{min-height:100vh}.sidebar{position:fixed;inset:0 auto 0 0;width:244px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:10}
+    .brand{height:72px;display:flex;align-items:center;gap:11px;padding:0 22px;border-bottom:1px solid var(--line)}.brand img{width:35px;height:35px}.brand strong{font-size:21px;letter-spacing:-.7px;color:var(--blue)}.brand small{display:block;color:var(--green);font-size:9px;font-weight:750;letter-spacing:1.4px;text-transform:uppercase;margin-top:2px}
+    .side-content{padding:22px 12px}.nav-label{padding:0 12px;margin:0 0 10px;color:#8996a1;font-size:10px;font-weight:750;letter-spacing:1.2px;text-transform:uppercase}.nav-link{height:43px;display:flex;align-items:center;gap:12px;padding:0 12px;margin:3px 0;border-radius:8px;color:#536474;font-size:13px;font-weight:600}.nav-link svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.nav-link:hover{background:#f3f7f9;color:var(--blue)}.nav-link.active{background:#edf3f7;color:var(--blue);font-weight:700;box-shadow:inset 3px 0 var(--green)}
+    .side-bottom{margin-top:auto;padding:15px 20px 20px;border-top:1px solid var(--line);color:#8996a1;font-size:10px;line-height:1.6;letter-spacing:.5px}
+    .workspace{margin-left:244px;min-height:100vh}.topbar{height:72px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:20px;padding:0 28px;position:sticky;top:0;z-index:8}
+    .search{position:relative;flex:1;max-width:540px}.search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:17px;height:17px;stroke:#7d8b96;fill:none;stroke-width:1.8}.search input{width:100%;height:40px;border:1px solid #d9e1e7;border-radius:8px;padding:0 14px 0 40px;background:#fff;color:var(--text);outline:none}.search input:focus{border-color:#8db6a0;box-shadow:0 0 0 3px rgba(22,132,81,.08)}.search input::placeholder{color:#9aa5ae}
+    .top-spacer{flex:1}.icon-button{width:38px;height:38px;border:0;background:transparent;color:#637381;display:grid;place-items:center;border-radius:8px;cursor:pointer}.icon-button:hover{background:#f2f6f8}.icon-button svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7}
+    .property-select{height:40px;max-width:245px;padding:0 12px;border:1px solid #dce4e9;border-radius:8px;background:#fff;color:#536474;font-size:12px;display:flex;align-items:center;gap:9px;white-space:nowrap}.property-select svg{width:16px;height:16px;stroke:var(--blue);fill:none;stroke-width:1.7}.user-menu{display:flex;align-items:center;gap:9px;min-width:125px}.avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--blue);color:#fff;font-size:11px;font-weight:750}.user-name{font-size:12px;font-weight:700;color:#25394b}.user-role{display:block;color:#87939d;font-size:10px;font-weight:400;margin-top:2px}.logout{border:0;background:transparent;color:#7b8994;cursor:pointer;font-size:11px}
+    main{max-width:1600px;margin:0 auto;padding:28px}.page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}.eyebrow{margin:0 0 5px;color:var(--green);font-size:10px;font-weight:750;letter-spacing:1.25px;text-transform:uppercase}.page-heading h1{margin:0;color:#172b3d;font-size:25px;letter-spacing:-.7px}.page-heading p{margin:6px 0 0;color:var(--muted);font-size:12px}.date-label{color:#7c8994;font-size:11px;white-space:nowrap}
+    .quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:17px}.metric{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:17px 18px;min-height:116px;box-shadow:var(--shadow)}.metric-head{display:flex;align-items:center;gap:8px;color:#647482;font-size:11px;font-weight:600}.metric-icon{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:#eef4f7;color:var(--blue)}.metric-icon.green{background:var(--green-soft);color:var(--green)}.metric-icon svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}.metric-value{margin-top:11px;color:#172b3d;font-size:23px;font-weight:750;letter-spacing:-.5px}.metric-note{margin-top:3px;color:#8a97a1;font-size:10px}
+    .content-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.9fr);gap:16px;margin-bottom:16px}.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0}.panel-head{padding:17px 19px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px}.panel-title{margin:0;color:#25394b;font-size:14px;font-weight:750}.panel-subtitle{margin:4px 0 0;color:#87939d;font-size:10px}.panel-body{padding:8px 19px 18px}
+    .chart-empty{height:218px;border-top:1px solid #f0f3f5;display:flex;align-items:center;justify-content:center;text-align:center;color:#91a0aa;font-size:11px}.chart-empty-inner{max-width:280px}.chart-empty svg{width:34px;height:34px;stroke:#a7b7c1;fill:none;stroke-width:1.5;margin-bottom:9px}.chart-empty strong{display:block;color:#657785;font-size:12px;margin-bottom:4px}
+    .status-list{display:grid;gap:10px}.status-item{display:flex;align-items:center;gap:11px;padding:11px;border:1px solid #edf1f4;border-radius:9px}.status-symbol{width:34px;height:34px;border-radius:8px;background:#eef4f7;color:var(--blue);display:grid;place-items:center;flex:0 0 auto}.status-symbol.green{background:var(--green-soft);color:var(--green)}.status-symbol svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.status-copy{min-width:0}.status-copy strong{display:block;color:#34495a;font-size:11px}.status-copy span{display:block;margin-top:3px;color:#8b98a2;font-size:10px}
+    .module-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.module-card{display:flex;align-items:center;gap:15px;padding:19px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);transition:border-color .18s,transform .18s,box-shadow .18s}.module-card:hover{border-color:#a9cbb8;transform:translateY(-2px);box-shadow:0 7px 18px rgba(18,43,65,.07)}.module-symbol{width:48px;height:48px;display:grid;place-items:center;border-radius:11px;background:#edf3f7;color:var(--blue);flex:0 0 auto}.module-symbol.green{background:var(--green-soft);color:var(--green)}.module-symbol svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7}.module-copy{min-width:0;flex:1}.module-copy strong{display:block;color:var(--blue);font-size:13px}.module-copy span{display:block;margin-top:4px;color:#82909b;font-size:10px;line-height:1.45}.module-arrow{color:#9aa7b0;font-size:19px}
+    .activity{margin-top:16px}.empty-table{padding:25px 18px;text-align:center;color:#8b98a2;font-size:11px;border-top:1px solid #f0f3f5}.empty-table strong{display:block;color:#657785;font-size:12px;margin-bottom:4px}
+    .footer{text-align:center;color:#a0abb3;font-size:9px;letter-spacing:1px;padding:24px 0 8px}
+    @media(max-width:1100px){.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.content-grid{grid-template-columns:1fr}.property-select{max-width:190px}}
+    @media(max-width:760px){.sidebar{position:static;width:100%;height:auto}.brand{height:62px}.side-content{padding:9px 12px;display:flex;align-items:center;gap:7px;overflow-x:auto}.nav-label{display:none}.nav-link{flex:0 0 auto;margin:0}.side-bottom{display:none}.workspace{margin-left:0}.topbar{height:auto;min-height:64px;padding:10px 14px;gap:8px;flex-wrap:wrap}.search{order:5;flex-basis:100%;max-width:none}.top-spacer{display:none}.property-select{margin-left:auto;max-width:165px;overflow:hidden}.user-menu{min-width:0}.user-copy{display:none}.logout{display:none}main{padding:20px 14px}.page-heading{align-items:flex-start;flex-direction:column}.date-label{display:none}}
+    @media(max-width:520px){.quick-grid{gap:9px}.metric{padding:13px;min-height:105px}.metric-value{font-size:20px}.module-grid{grid-template-columns:1fr}.panel-head{padding:15px}.panel-body{padding:7px 13px 14px}}
   </style>
 </head>
 <body>
-  <main class="shell">
-    <header class="brandbar">
-      <div class="brand" aria-label="ZyTerra">
-        <span class="brand-mark">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-leaf"></use></svg>
-        </span>
-        <span class="brand-name">ZyTerra</span>
-        <span class="brand-subtitle">Inteligência<br>estratégica rural</span>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/painel" aria-label="ZyTerra - Área de trabalho">
+      <img src="/static/brand-mark.svg" alt="">
+      <span><strong>ZyTerra</strong><small>Inteligência rural</small></span>
+    </a>
+    <nav class="side-content" aria-label="Navegação principal">
+      <p class="nav-label">Área de trabalho</p>
+      <a class="nav-link active" href="/painel" aria-current="page">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg>Dashboard
+      </a>
+      <a class="nav-link" href="/analises">
+        <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg>Análises
+      </a>
+      <a class="nav-link" href="/pecuaria">
+        <svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg>Pecuária
+      </a>
+    </nav>
+    <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL</div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <label class="search" aria-label="Buscar no ZyTerra">
+        <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+        <input id="globalSearch" type="search" placeholder="Buscar em Análises ou Pecuária..." autocomplete="off">
+      </label>
+      <div class="top-spacer"></div>
+      <button class="icon-button" type="button" aria-label="Notificações" title="Notificações">
+        <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+      </button>
+      <div class="property-select" title="A seleção de propriedade será habilitada quando o cadastro de propriedades estiver disponível">
+        <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 9h.01M15 9h.01"/></svg>
+        <span>Propriedade não selecionada</span>
       </div>
-      <div class="brand-note">Padrão visual técnico&nbsp;&nbsp; | &nbsp;&nbsp;Simples&nbsp;&nbsp; | &nbsp;&nbsp;Profissional</div>
+      <div class="user-menu">
+        <div class="avatar" id="userAvatar">ZY</div>
+        <div class="user-copy"><span class="user-name" id="userName">Usuário</span><span class="user-role">Acesso à plataforma</span></div>
+      </div>
+      <button class="logout" type="button" onclick="sair()" title="Sair">Sair</button>
     </header>
 
-    <section class="welcome">
-      <div>
-        <p class="eyebrow">Painel de gestão</p>
-        <h1>Bem-vindo ao ZyTerra</h1>
-        <p>Gestão, dados e inteligência para a realidade rural.</p>
-      </div>
-    </section>
+    <main>
+      <section class="page-heading">
+        <div><p class="eyebrow">Área de trabalho</p><h1>Dashboard</h1><p>Visão geral da sua operação rural.</p></div>
+        <span class="date-label" id="todayLabel"></span>
+      </section>
 
-    <nav class="topnav" aria-label="Navegação principal">
-      <a class="active" href="/painel" aria-current="page">Painel</a>
-      <a href="/culturas">Culturas</a>
-      <a href="/insumos">Insumos agrícolas</a>
-      <a href="/analises">Análises</a>
-      <a href="/pecuaria">Pecuária</a>
-      <a href="/perfil">Perfil</a>
-    </nav>
+      <section class="quick-grid" aria-label="Indicadores gerais">
+        <article class="metric">
+          <div class="metric-head"><span class="metric-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span>Registros de análises</div>
+          <div class="metric-value">—</div><div class="metric-note">Aguardando dados da área de Análises</div>
+        </article>
+        <article class="metric">
+          <div class="metric-head"><span class="metric-icon green"><svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg></span>Rebanho acompanhado</div>
+          <div class="metric-value">—</div><div class="metric-note">Aguardando dados da área de Pecuária</div>
+        </article>
+        <article class="metric">
+          <div class="metric-head"><span class="metric-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18"/></svg></span>Atividades registradas</div>
+          <div class="metric-value">—</div><div class="metric-note">Indicador será conectado aos módulos</div>
+        </article>
+        <article class="metric">
+          <div class="metric-head"><span class="metric-icon green"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></span>Status da plataforma</div>
+          <div class="metric-value">Operacional</div><div class="metric-note">Painel de trabalho ZyTerra</div>
+        </article>
+      </section>
 
-    <section class="section" aria-labelledby="modules-title">
-      <h2 class="section-heading" id="modules-title">Módulos principais</h2>
-      <div class="module-grid">
-        <a class="module" href="/culturas">
-          <span class="module-icon green"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-leaf"></use></svg></span>
-          <span class="module-title">Culturas</span>
-          <span class="module-description">Informações e manejo das culturas agrícolas.</span>
-        </a>
-        <a class="module" href="/insumos">
-          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-flask"></use></svg></span>
-          <span class="module-title">Insumos agrícolas</span>
-          <span class="module-description">Produtos, recomendações e compatibilidade.</span>
-        </a>
-        <a class="module" href="/pecuaria">
-          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-cow"></use></svg></span>
-          <span class="module-title">Pecuária</span>
-          <span class="module-description">Manejo, nutrição e produção animal.</span>
-        </a>
-        <a class="module" href="/analises">
-          <span class="module-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-chart"></use></svg></span>
-          <span class="module-title">Análises</span>
-          <span class="module-description">Dados e interpretação para apoiar decisões.</span>
-        </a>
-        <a class="module" href="/plantas-daninhas">
-          <span class="module-icon green"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="/static/icons.svg#zy-sprout"></use></svg></span>
-          <span class="module-title">Plantas daninhas</span>
-          <span class="module-description">Identificação e informações de manejo.</span>
-        </a>
-      </div>
-    </section>
+      <section class="content-grid">
+        <article class="panel">
+          <div class="panel-head"><div><h2 class="panel-title">Acompanhamento da operação</h2><p class="panel-subtitle">Indicadores consolidados das áreas de trabalho</p></div></div>
+          <div class="panel-body"><div class="chart-empty"><div class="chart-empty-inner"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 14l4-4 3 3 6-7"/></svg><strong>Os indicadores aparecerão aqui</strong>Assim que os dados de Análises e Pecuária estiverem conectados ao dashboard.</div></div></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2 class="panel-title">Áreas da plataforma</h2><p class="panel-subtitle">Acesso rápido aos módulos disponíveis</p></div></div>
+          <div class="panel-body">
+            <div class="status-list">
+              <a class="status-item" href="/analises"><span class="status-symbol"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span><span class="status-copy"><strong>Análises</strong><span>Área técnica de análises</span></span></a>
+              <a class="status-item" href="/pecuaria"><span class="status-symbol green"><svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg></span><span class="status-copy"><strong>Pecuária</strong><span>Gestão e acompanhamento animal</span></span></a>
+            </div>
+          </div>
+        </article>
+      </section>
 
-    <div class="lower-grid">
-      <section class="info-panel">
-        <h2>Ambiente de trabalho</h2>
-        <p>O painel reúne os módulos técnicos da plataforma. A navegação foi organizada para manter as áreas agrícolas e pecuárias acessíveis em poucos cliques.</p>
-        <div class="quick-links">
-          <a href="/culturas">Abrir culturas</a>
-          <a href="/insumos">Consultar insumos</a>
-          <a href="/analises">Acessar análises</a>
+      <section class="panel">
+        <div class="panel-head"><div><h2 class="panel-title">Acessos aos módulos</h2><p class="panel-subtitle">Escolha a área que deseja acessar</p></div></div>
+        <div class="panel-body">
+          <div class="module-grid">
+            <a class="module-card" href="/analises"><span class="module-symbol"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span><span class="module-copy"><strong>Análises</strong><span>Consulte e trabalhe com informações de análises.</span></span><span class="module-arrow">›</span></a>
+            <a class="module-card" href="/pecuaria"><span class="module-symbol green"><svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01M10 17h4"/></svg></span><span class="module-copy"><strong>Pecuária</strong><span>Acesse a área de gestão e acompanhamento pecuário.</span></span><span class="module-arrow">›</span></a>
+          </div>
         </div>
       </section>
-      <section class="info-panel">
-        <h2>Identidade visual ZyTerra</h2>
-        <p>Azul institucional, verde agrícola, fundos claros e ícones vetoriais consistentes. A interface utiliza símbolos SVG locais, sem depender de bibliotecas externas de ícones.</p>
+
+      <section class="panel activity">
+        <div class="panel-head"><div><h2 class="panel-title">Atividades recentes</h2><p class="panel-subtitle">Registros mais recentes das áreas de trabalho</p></div></div>
+        <div class="empty-table"><strong>Nenhuma atividade consolidada</strong>Quando os módulos estiverem integrados, os registros recentes serão exibidos nesta área.</div>
       </section>
-    </div>
-    <footer class="footer">ZYTERRA · INTELIGÊNCIA ESTRATÉGICA RURAL</footer>
-  </main>
+      <footer class="footer">ZYTERRA · INTELIGÊNCIA ESTRATÉGICA RURAL</footer>
+    </main>
+  </div>
+</div>
+<script src="/static/js/auth.js"></script>
+<script>
+  (async function(){
+    const label=document.getElementById("todayLabel");
+    label.textContent=new Intl.DateTimeFormat("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).format(new Date());
+    try{
+      const user=await obterPerfil();
+      if(!user)return;
+      const name=(user.nome||"Usuário").trim();
+      document.getElementById("userName").textContent=name;
+      document.getElementById("userAvatar").textContent=name.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase();
+    }catch(error){console.error("Não foi possível carregar o perfil.",error);}
+  })();
+  document.getElementById("globalSearch").addEventListener("keydown",function(event){
+    if(event.key!=="Enter")return;
+    const term=this.value.trim().toLocaleLowerCase("pt-BR");
+    if(!term)return;
+    if(term.includes("pec")||term.includes("animal")||term.includes("leite"))window.location.href="/pecuaria";
+    else if(term.includes("an")||term.includes("solo"))window.location.href="/analises";
+  });
+</script>
 </body>
 </html>
