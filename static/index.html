@@ -136,18 +136,16 @@
               <div class="milk-market-panel">
                 <div class="milk-market-heading"><strong>Referências de mercado · Goiás</strong><span>Consulta em 14/12/2026 · dados publicados pelas fontes abaixo</span></div>
                 <div class="milk-market-grid">
-                  <div class="milk-market-card"><span>CEPEA/ESALQ · mensal</span><strong>R$ 2,6552/L</strong><small>Fechamento de 01/12/2026 · preço líquido ao produtor</small><a href="https://www.noticiasagricolas.com.br/cotacoes/leite/leite-precos-ao-produtor-cepea-rs-litro" target="_blank" rel="noopener noreferrer">Consultar CEPEA</a></div>
-                  <div class="milk-market-card"><span>CONAB · semanal</span><strong>R$ 2,55/L</strong><small>Semana de 07/12/2026 · média estadual</small><a href="https://dadoagro.com.br/regiao/sudoeste-goiano/demanda/pecuaria" target="_blank" rel="noopener noreferrer">Consultar referência</a></div>
-                  <div class="milk-market-card"><span>IFAG · regional</span><strong>R$ 2,66/L</strong><small>30/11/2026 · referência de Goiânia</small><a href="https://dadoagro.com.br/regiao/sudoeste-goiano/demanda/pecuaria" target="_blank" rel="noopener noreferrer">Consultar referência</a></div>
+                  <div class="milk-market-card"><span>IFAG · regional</span><strong>R$ 2,66/L</strong><small>30/11/2026 · referência de Goiânia. Uso com citação da fonte.</small><a href="https://ifag.org.br/" target="_blank" rel="noopener noreferrer">Consultar IFAG</a></div>
+                  <div class="milk-market-card"><span>CEPEA/ESALQ · mensal</span><strong>Consulta externa</strong><small>Indicador estadual ao produtor. A série não é reproduzida aqui por restrição de licença comercial.</small><a href="https://www.noticiasagricolas.com.br/cotacoes/leite/leite-precos-ao-produtor-cepea-rs-litro" target="_blank" rel="noopener noreferrer">Consultar CEPEA</a></div>
+                  <div class="milk-market-card"><span>CONAB · semanal</span><strong>Consulta externa</strong><small>Preço recebido pelo produtor. Uso comercial depende de autorização da CONAB.</small><a href="https://portaldeinformacoes.conab.gov.br/" target="_blank" rel="noopener noreferrer">Consultar CONAB</a></div>
                 </div>
-                <p class="milk-market-disclaimer">Os indicadores têm períodos, abrangências e metodologias diferentes. São referências de mercado, não uma cotação única nem garantia do preço pago à Fazenda LCA. Valores exibidos como fotografia de consulta; não há atualização automática nesta etapa.</p>
+                <p class="milk-market-disclaimer">As fontes têm períodos, abrangências, metodologias e condições de uso diferentes. O valor do IFAG é uma referência regional autorizada para uso com citação; CEPEA e CONAB são consultados diretamente em seus canais. Nenhuma referência garante o preço pago à fazenda.</p>
                 <div class="milk-price-comparison">
                   <strong>Comparar com o preço recebido pela fazenda</strong>
                   <span>Use o campo “Preço recebido” abaixo. A diferença será calculada por litro, sem alterar registros financeiros.</span>
                   <div class="milk-price-comparison-grid">
-                    <div><small>Versus CEPEA</small><b id="compareCepea">Aguardando preço</b></div>
-                    <div><small>Versus CONAB</small><b id="compareConab">Aguardando preço</b></div>
-                    <div><small>Versus IFAG</small><b id="compareIfag">Aguardando preço</b></div>
+                    <div><small>Versus IFAG · Goiânia</small><b id="compareIfag">Aguardando preço</b></div>
                   </div>
                 </div>
                 <div class="milk-history-panel">
@@ -337,7 +335,7 @@
   });
   function updateMilkPriceComparison(){
     const price=Number(document.getElementById("milkPriceInput").value);
-    const refs=[["compareCepea",2.6552],["compareConab",2.55],["compareIfag",2.66]];
+    const refs=[["compareIfag",2.66]];
     refs.forEach(([id,reference])=>{
       const el=document.getElementById(id);
       el.classList.remove("positive","negative");
