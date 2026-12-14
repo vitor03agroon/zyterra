@@ -71,20 +71,21 @@
     display: none;
   }
 </style>
+  <link rel="stylesheet" href="/static/zyterra-theme.css">
 </head>
 
 <body>
 
 <!-- SIDEBAR -->
 <div class="sidebar">
-  <h2>🌾 ZyTerra</h2>
+  <h2> ZyTerra</h2>
 
-  <a class="menu-item" href="/">🏠 Painel</a>
-  <a class="menu-item" href="/culturas">🌱 Culturas</a>
-  <a class="menu-item" href="/insumos">🧪 Insumos Agrícolas</a>
-  <a class="menu-item" href="/pecuaria">🐄 Pecuária</a>
-  <a class="menu-item" href="/analises">📊 Análises de Solo</a>
-  <a class="menu-item" href="/plantas-daninhas">🌿 Plantas Daninhas</a>
+  <a class="menu-item" href="/"> Painel</a>
+  <a class="menu-item" href="/culturas"> Culturas</a>
+  <a class="menu-item" href="/insumos"> Insumos Agrícolas</a>
+  <a class="menu-item" href="/pecuaria"> Pecuária</a>
+  <a class="menu-item" href="/analises"> Análises de Solo</a>
+  <a class="menu-item" href="/plantas-daninhas"> Plantas Daninhas</a>
 </div>
 
 <!-- MAIN CONTENT -->
@@ -95,32 +96,32 @@
 
   <!-- CARD – Valores Ideais -->
   <div class="card">
-    <h2>📊 Valores Ideais do Solo (EMBRAPA)</h2>
+    <h2> Valores Ideais do Solo (EMBRAPA)</h2>
     <ul id="valores"></ul>
   </div>
 
   <!-- CARD – Informações -->
   <div class="card">
-    <h2>📘 Informações Agronômicas</h2>
+    <h2> Informações Agronômicas</h2>
 
     <p id="info"></p>
 
-    <h3>🦠 Doenças Comuns</h3>
+    <h3> Doenças Comuns</h3>
     <ul id="doencas"></ul>
 
-    <h3>🐛 Pragas</h3>
+    <h3> Pragas</h3>
     <ul id="pragas"></ul>
 
-    <h3>🌿 Manejo</h3>
+    <h3> Manejo</h3>
     <p id="manejo"></p>
 
-    <h3>🧪 Exigências Nutricionais</h3>
+    <h3> Exigências Nutricionais</h3>
     <ul id="exigencias"></ul>
   </div>
 
   <!-- CARD – IA -->
   <div class="card">
-    <h2>🧠 IA da Cultura — Diagnóstico</h2>
+    <h2> IA da Cultura — Diagnóstico</h2>
 
     <label>Sintomas observados:</label>
     <textarea id="sym" style="width:100%;height:90px;"></textarea>
@@ -130,7 +131,7 @@
 
     <hr>
 
-    <h3>🔬 Solo</h3>
+    <h3> Solo</h3>
     <label>pH</label>
     <input id="ph" type="number" step="0.1">
 
@@ -256,9 +257,9 @@ function diagSym(){
 
   let r = "";
 
-  if(txt.includes("amarel")) r += "➡ Pode indicar falta de Nitrogênio.<br>";
-  if(txt.includes("mancha")) r += "➡ Pode indicar doença fúngica.<br>";
-  if(txt.includes("murch")) r += "➡ Pode ser raiz danificada ou falta de água.<br>";
+  if(txt.includes("amarel")) r += " Pode indicar falta de Nitrogênio.<br>";
+  if(txt.includes("mancha")) r += " Pode indicar doença fúngica.<br>";
+  if(txt.includes("murch")) r += " Pode ser raiz danificada ou falta de água.<br>";
 
   if(r === "") r = "Nenhuma causa clara encontrada.";
 
