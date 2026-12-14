@@ -3,625 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-  <title>Pecuária — ZyTerra</title>
-
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-
-  <style>
-    :root {
-      --blue: #163b63;
-      --page-bg: #eef4fb;
-      --text: #17324d;
-      --muted: #60758c;
-      --border: #d8e1ea;
-      --white: #ffffff;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      padding: 28px 40px 50px;
-      background: var(--page-bg);
-      font-family: Arial, Helvetica, sans-serif;
-      color: var(--text);
-    }
-
-    .container {
-      max-width: 1330px;
-      margin: 0 auto;
-    }
-
-    /* CABEÇALHO */
-
-    .header {
-      margin-bottom: 24px;
-    }
-
-    .header h1 {
-      margin: 0;
-      color: var(--blue);
-      font-size: 30px;
-    }
-
-    .header p {
-      margin: 7px 0 0;
-      color: var(--muted);
-      font-size: 15px;
-    }
-
-    /* NAVEGAÇÃO */
-
-    .topnav {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 36px;
-    }
-
-    .topnav a {
-      padding: 11px 21px;
-      border: 1px solid #cbd7e3;
-      border-radius: 24px;
-      background: var(--white);
-      color: var(--blue);
-      text-decoration: none;
-      font-size: 15px;
-    }
-
-    .topnav a.active {
-      background: var(--blue);
-      color: white;
-      border-color: var(--blue);
-    }
-
-    /* TÍTULO */
-
-    .section-title {
-      margin: 0 0 5px;
-      color: var(--blue);
-      font-size: 25px;
-    }
-
-    .section-description {
-      margin: 0 0 20px;
-      color: var(--muted);
-    }
-
-    /* CARDS */
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 22px;
-      margin-bottom: 38px;
-    }
-
-    .card {
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 25px;
-      min-height: 175px;
-      box-shadow: 0 6px 18px rgba(20, 40, 80, 0.06);
-    }
-
-    .module-card {
-      cursor: pointer;
-      transition: transform .15s ease, box-shadow .15s ease;
-    }
-
-    .module-card:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 10px 24px rgba(20, 40, 80, 0.09);
-    }
-
-    .icon {
-      width: 56px;
-      height: 56px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      border-radius: 12px;
-      background: #edf4fa;
-      color: var(--blue);
-
-      font-size: 23px;
-      font-weight: 700;
-
-      margin-bottom: 18px;
-    }
-
-    .card h3 {
-      margin: 0 0 8px;
-      color: var(--text);
-      font-size: 19px;
-    }
-
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.5;
-      font-size: 14px;
-    }
-
-    .card-link {
-      display: inline-block;
-      margin-top: 16px;
-
-      color: var(--blue);
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 14px;
-    }
-
-    /* IA */
-
-    .ia-section {
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 26px;
-
-      box-shadow: 0 6px 18px rgba(20, 40, 80, 0.06);
-    }
-
-    .ia-section h2 {
-      margin: 0 0 6px;
-      color: var(--blue);
-      font-size: 22px;
-    }
-
-    .ia-description {
-      margin: 0 0 18px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    textarea {
-      width: 100%;
-      min-height: 120px;
-
-      padding: 14px;
-
-      border: 1px solid #cbd7e3;
-      border-radius: 9px;
-
-      resize: vertical;
-
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 15px;
-
-      outline: none;
-    }
-
-    textarea:focus {
-      border-color: var(--blue);
-    }
-
-    .button-row {
-      margin-top: 12px;
-    }
-
-    button {
-      border: 0;
-      border-radius: 8px;
-
-      padding: 11px 20px;
-
-      background: var(--blue);
-      color: white;
-
-      font-size: 15px;
-
-      cursor: pointer;
-    }
-
-    button:disabled {
-      opacity: .6;
-      cursor: wait;
-    }
-
-    .ia-box {
-      margin-top: 18px;
-
-      padding: 20px;
-
-      border-left: 4px solid var(--blue);
-
-      background: #f6f8fb;
-
-      border-radius: 8px;
-    }
-
-    .categoria {
-      font-weight: bold;
-      color: var(--blue);
-      margin-bottom: 10px;
-    }
-
-    .markdown-body {
-      line-height: 1.6;
-    }
-
-    .spinner {
-      border: 4px solid #e5e9ee;
-      border-top: 4px solid var(--blue);
-
-      border-radius: 50%;
-
-      width: 28px;
-      height: 28px;
-
-      animation: spin 1s linear infinite;
-
-      margin: 10px auto;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    /* RESPONSIVO */
-
-    @media (max-width: 900px) {
-
-      body {
-        padding: 22px 18px 40px;
-      }
-
-      .grid {
-        grid-template-columns: 1fr;
-      }
-
-    }
-
-  </style>
+  <meta name="theme-color" content="#163b63">
+  <title>Pecuária | Área de trabalho</title>
   <link rel="stylesheet" href="/static/zyterra-theme.css">
+  <style>
+    :root{--p-blue:#163b63;--p-green:#168451;--p-line:#dce5eb;--p-muted:#71808d;--p-bg:#f4f7f9}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--p-bg);font-family:Inter,"Segoe UI",Arial,sans-serif;color:#183247}
+    .page{max-width:1450px;margin:0 auto;padding:30px clamp(16px,3vw,42px) 50px}
+    .heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:24px}
+    .eyebrow{margin:0 0 6px;color:var(--p-green);font-size:10px;font-weight:750;letter-spacing:1.2px;text-transform:uppercase}
+    h1{margin:0;color:var(--p-blue);font-size:clamp(25px,3vw,32px);letter-spacing:-.7px}
+    .subtitle{margin:7px 0 0;color:var(--p-muted);font-size:13px}
+    .section{margin:26px 0 13px;color:#33495b;font-size:15px;font-weight:750}
+    .intro{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.8fr);gap:16px;margin-bottom:22px}
+    .hero,.side-note,.module{background:#fff;border:1px solid var(--p-line);border-radius:14px;box-shadow:0 3px 12px rgba(16,43,71,.045)}
+    .hero{padding:25px;display:flex;flex-direction:column;justify-content:center;min-height:205px;position:relative;overflow:hidden}
+    .hero:after{content:"";position:absolute;width:230px;height:230px;border-radius:50%;background:rgba(22,132,81,.055);right:-65px;top:-95px}
+    .hero-label{color:var(--p-green);font-size:10px;font-weight:750;letter-spacing:1.1px;text-transform:uppercase}
+    .hero h2{margin:9px 0 8px;color:var(--p-blue);font-size:23px;letter-spacing:-.4px}
+    .hero p{max-width:600px;margin:0;color:var(--p-muted);font-size:13px;line-height:1.65}
+    .hero-link{display:inline-flex;align-items:center;gap:9px;width:max-content;margin-top:19px;padding:10px 15px;border-radius:8px;background:var(--p-blue);color:white;text-decoration:none;font-size:12px;font-weight:700}
+    .hero-link:hover{background:#102b47}
+    .side-note{padding:21px;display:flex;flex-direction:column;justify-content:center}
+    .side-note strong{color:#34495a;font-size:13px}
+    .side-note p{margin:7px 0 0;color:var(--p-muted);font-size:12px;line-height:1.6}
+    .module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+    .module{padding:17px;display:flex;gap:13px;align-items:flex-start;min-height:108px}
+    .module-icon{width:38px;height:38px;flex:0 0 38px;border-radius:9px;background:#edf3f7;color:var(--p-blue);display:grid;place-items:center}
+    .module-icon.green{background:#e9f4ee;color:var(--p-green)}
+    .module-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .module strong{display:block;margin:2px 0 5px;color:#34495a;font-size:12px}
+    .module span{display:block;color:#87939d;font-size:11px;line-height:1.5}
+    .note{margin-top:18px;padding:13px 15px;border:1px solid #dce8e1;border-radius:9px;background:#f4faf6;color:#587263;font-size:11px;line-height:1.6}
+    @media(max-width:900px){.intro{grid-template-columns:1fr}.module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:560px){.page{padding:22px 14px 35px}.heading{align-items:flex-start}.module-grid{grid-template-columns:1fr}.hero{padding:21px;min-height:0}.side-note{padding:17px}}
+  </style>
 </head>
-
-
 <body>
-
-<div class="container">
-
-  <!-- CABEÇALHO -->
-
-  <header class="header">
-
-    <h1>Pecuária</h1>
-
-    <p>
-      Gestão, manejo e inteligência aplicada à produção animal.
-    </p>
-
-  </header>
-
-
-  <!-- NAVEGAÇÃO -->
-
-  <nav class="topnav">
-
-    <a href="/painel">
-      Painel
-    </a>
-
-    <a href="/culturas">
-      Culturas
-    </a>
-
-    <a href="/analises">
-      Análises
-    </a>
-
-    <a class="active" href="/pecuaria">
-      Pecuária
-    </a>
-
-  </nav>
-
-
-  <!-- MÓDULO -->
-
-  <section>
-
-    <h2 class="section-title">
-      Gestão da Pecuária
-    </h2>
-
-    <p class="section-description">
-      Organize os sistemas de produção animal e acesse as ferramentas
-      técnicas do ZyTerra.
-    </p>
-
-
-    <div class="grid">
-
-
-      <!-- ANIMAIS -->
-
-      <div
-        class="card module-card"
-        onclick="location.href='/animais'"
-      >
-
-        <div class="icon">
-          A
-        </div>
-
-        <h3>
-          Animais
-        </h3>
-
-        <p>
-          Acesse as espécies e sistemas de produção
-          cadastrados no ZyTerra.
-        </p>
-
-        <a
-          class="card-link"
-          href="/animais"
-          onclick="event.stopPropagation()"
-        >
-          Acessar sistemas →
-        </a>
-
+  <main class="page">
+    <header class="heading">
+      <div>
+        <p class="eyebrow">Área de trabalho / Gestão animal</p>
+        <h1>Pecuária</h1>
+        <p class="subtitle">Acompanhamento produtivo, manejo e avaliação de desempenho animal.</p>
       </div>
-
-
-      <!-- NUTRIÇÃO -->
-
-      <div class="card">
-
-        <div class="icon">
-          N
-        </div>
-
-        <h3>
-          Nutrição
-        </h3>
-
-        <p>
-          Ferramentas de avaliação nutricional,
-          culturas utilizadas na alimentação e formulação.
-        </p>
-
-      </div>
-
-
-      <!-- SANIDADE -->
-
-      <div class="card">
-
-        <div class="icon">
-          S
-        </div>
-
-        <h3>
-          Sanidade
-        </h3>
-
-        <p>
-          Organização das informações sanitárias e
-          apoio à análise de situações do rebanho.
-        </p>
-
-      </div>
-
-
-      <!-- MANEJO -->
-
-      <div class="card">
-
-        <div class="icon">
-          M
-        </div>
-
-        <h3>
-          Manejo
-        </h3>
-
-        <p>
-          Informações para apoiar decisões de manejo
-          e rotina da produção.
-        </p>
-
-      </div>
-
-
-      <!-- INSUMOS -->
-
-      <div class="card">
-
-        <div class="icon">
-          I
-        </div>
-
-        <h3>
-          Insumos de Pecuária
-        </h3>
-
-        <p>
-          Produtos e recursos relacionados à alimentação,
-          manejo e produção animal.
-        </p>
-
-      </div>
-
-
-      <!-- DESEMPENHO -->
-
-      <div class="card">
-
-        <div class="icon">
-          D
-        </div>
-
-        <h3>
-          Desempenho
-        </h3>
-
-        <p>
-          Indicadores e informações para acompanhar
-          o desempenho dos sistemas de produção.
-        </p>
-
-      </div>
-
-    </div>
-
-  </section>
-
-
-  <!-- IA -->
-
-  <section class="ia-section">
-
-    <h2>
-      Inteligência para Pecuária
-    </h2>
-
-    <p class="ia-description">
-      Faça perguntas sobre manejo, nutrição, sanidade e desempenho
-      da produção animal.
-    </p>
-
-
-    <textarea
-      id="pergunta"
-      placeholder="Ex.: O estresse por calor pode reduzir o desempenho dos bovinos?"
-    ></textarea>
-
-
-    <div class="button-row">
-
-      <button
-        id="btn-enviar"
-        onclick="perguntarIA()"
-      >
-        Perguntar
-      </button>
-
-    </div>
-
-
-    <div
-      class="ia-box"
-      id="respostaBox"
-      style="display:none;"
-    >
-
-      <div
-        id="categoria"
-        class="categoria"
-      ></div>
-
-      <div
-        id="textoResposta"
-        class="markdown-body"
-      ></div>
-
-    </div>
-
-  </section>
-
-</div>
-
-
-<script>
-
-function perguntarIA() {
-
-  const pergunta =
-    document
-      .getElementById("pergunta")
-      .value
-      .trim();
-
-  const btn =
-    document.getElementById("btn-enviar");
-
-  const box =
-    document.getElementById("respostaBox");
-
-  const texto =
-    document.getElementById("textoResposta");
-
-  const categoria =
-    document.getElementById("categoria");
-
-
-  if (!pergunta) {
-
-    alert("Digite uma pergunta.");
-
-    return;
-
-  }
-
-
-  box.style.display = "block";
-
-  categoria.innerText = "";
-
-  texto.innerHTML =
-    '<div class="spinner"></div><p>Processando...</p>';
-
-  btn.disabled = true;
-
-
-  fetch("/api/ia/pecuaria", {
-
-    method: "POST",
-
-    headers: {
-      "Content-Type": "application/json"
-    },
-
-    body: JSON.stringify({
-      pergunta: pergunta
-    })
-
-  })
-
-  .then(res => res.json())
-
-  .then(data => {
-
-    categoria.innerText =
-      "Categoria: " +
-      (data.categoria || "—");
-
-    texto.innerHTML =
-      marked.parse(
-        data.resposta || ""
-      );
-
-  })
-
-  .catch(() => {
-
-    texto.innerHTML =
-      "<p>Erro ao comunicar com o sistema.</p>";
-
-  })
-
-  .finally(() => {
-
-    btn.disabled = false;
-
-  });
-
-}
-
-</script>
-
+    </header>
+
+    <section class="intro" aria-label="Destaque da pecuária leiteira">
+      <article class="hero">
+        <span class="hero-label">Frente prioritária de desenvolvimento</span>
+        <h2>Pecuária leiteira</h2>
+        <p>Controle individual das vacas, histórico de ordenhas, evolução da produtividade e avaliação dos fatores que influenciam o rendimento do rebanho.</p>
+        <a class="hero-link" href="/animal-lista?tipo=bovinos-leite">Acessar bovinos de leite <span aria-hidden="true">→</span></a>
+      </article>
+      <aside class="side-note">
+        <strong>Gestão baseada em dados</strong>
+        <p>A proposta é acompanhar cada animal ao longo da lactação e relacionar alterações de produção com alimentação, clima, sanidade e manejo.</p>
+      </aside>
+    </section>
+
+    <h2 class="section">Estrutura funcional da área</h2>
+    <section class="module-grid" aria-label="Áreas funcionais da pecuária">
+      <article class="module">
+        <span class="module-icon"><svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h.01M15 13h.01"/></svg></span>
+        <div><strong>Rebanho e animais</strong><span>Identificação individual, categorias, lotes e histórico.</span></div>
+      </article>
+      <article class="module">
+        <span class="module-icon green"><svg viewBox="0 0 24 24"><path d="M3 19h18M5 16V8m5 8V4m5 12v-6m5 6V6"/></svg></span>
+        <div><strong>Produção e rendimento</strong><span>Ordenhas, total diário, curvas produtivas e comparação entre animais.</span></div>
+      </article>
+      <article class="module">
+        <span class="module-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3M9 11v5m6-5v5"/></svg></span>
+        <div><strong>Nutrição</strong><span>Dietas, alterações de formulação e fornecimento por lote ou animal.</span></div>
+      </article>
+      <article class="module">
+        <span class="module-icon green"><svg viewBox="0 0 24 24"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="5"/></svg></span>
+        <div><strong>Clima e ambiente</strong><span>Temperatura, umidade, precipitação e registros de manejo ambiental.</span></div>
+      </article>
+      <article class="module">
+        <span class="module-icon"><svg viewBox="0 0 24 24"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11z"/></svg></span>
+        <div><strong>Sanidade e reprodução</strong><span>Ocorrências, tratamentos registrados, inseminações e partos.</span></div>
+      </article>
+      <article class="module">
+        <span class="module-icon green"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span>
+        <div><strong>Relatórios e avaliação</strong><span>Indicadores, alertas de variação e histórico das investigações.</span></div>
+      </article>
+    </section>
+
+    <div class="note">As áreas funcionais acima representam a estrutura planejada. Os recursos serão liberados conforme forem implementados e conectados aos dados reais da propriedade.</div>
+  </main>
   <script src="/static/js/navigation.js" defer></script>
 </body>
 </html>
