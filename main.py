@@ -520,6 +520,20 @@ def diagnostico_integridade_banco(
         usuarios_sem_vinculo_ativo - admins_plataforma_sem_vinculo
     )
 
+    usuarios_comuns_sem_vinculo_lista = (
+        usuarios_sem_vinculo_ativo_query
+        .filter(
+            ~db.query(AdministradorPlataforma.id)
+            .filter(
+                AdministradorPlataforma.usuario_id == Usuario.id,
+                AdministradorPlataforma.ativo == 1,
+            )
+            .exists()
+        )
+        .order_by(Usuario.nome.asc())
+        .all()
+    )
+
     fazendas_sem_responsavel_ativo = (
         db.query(Fazenda)
         .outerjoin(
@@ -547,6 +561,10 @@ def diagnostico_integridade_banco(
             "usuarios_sem_vinculo_ativo": usuarios_sem_vinculo_ativo,
             "usuarios_comuns_sem_vinculo_ativo": usuarios_comuns_sem_vinculo,
             "administradores_plataforma_sem_vinculo": admins_plataforma_sem_vinculo,
+            "usuarios_comuns_sem_vinculo_lista": [
+                {"id": u.id, "nome": u.nome, "email": u.email}
+                for u in usuarios_comuns_sem_vinculo_lista
+            ],
             "fazendas_ativas_sem_proprietario_ou_administrador": fazendas_sem_responsavel_ativo,
             "acessos_suporte_ativos_ja_expirados": suportes_ativos_expirados,
         },
