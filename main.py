@@ -494,7 +494,7 @@ def diagnostico_integridade_banco(
         .count()
     )
 
-    usuarios_sem_vinculo_ativo = (
+    usuarios_sem_vinculo_ativo_query = (
         db.query(Usuario)
         .outerjoin(
             VinculoFazenda,
@@ -502,7 +502,22 @@ def diagnostico_integridade_banco(
             & (VinculoFazenda.ativo == 1),
         )
         .filter(VinculoFazenda.id.is_(None))
+    )
+    usuarios_sem_vinculo_ativo = usuarios_sem_vinculo_ativo_query.count()
+
+    # Administradores da plataforma podem legitimamente não possuir vínculo
+    # com uma fazenda. Separamos esses casos dos usuários clientes.
+    admins_plataforma_sem_vinculo = (
+        usuarios_sem_vinculo_ativo_query
+        .join(
+            AdministradorPlataforma,
+            AdministradorPlataforma.usuario_id == Usuario.id,
+        )
+        .filter(AdministradorPlataforma.ativo == 1)
         .count()
+    )
+    usuarios_comuns_sem_vinculo = (
+        usuarios_sem_vinculo_ativo - admins_plataforma_sem_vinculo
     )
 
     fazendas_sem_responsavel_ativo = (
@@ -530,6 +545,8 @@ def diagnostico_integridade_banco(
             "vinculos_sem_usuario": vinculos_sem_usuario,
             "vinculos_sem_fazenda": vinculos_sem_fazenda,
             "usuarios_sem_vinculo_ativo": usuarios_sem_vinculo_ativo,
+            "usuarios_comuns_sem_vinculo_ativo": usuarios_comuns_sem_vinculo,
+            "administradores_plataforma_sem_vinculo": admins_plataforma_sem_vinculo,
             "fazendas_ativas_sem_proprietario_ou_administrador": fazendas_sem_responsavel_ativo,
             "acessos_suporte_ativos_ja_expirados": suportes_ativos_expirados,
         },
