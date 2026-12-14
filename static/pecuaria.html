@@ -84,7 +84,33 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   <div class="table-wrap"><table><thead><tr><th>Número</th><th>Animal</th><th>Média (30 dias)</th></tr></thead><tbody id="animalAverageRows"><tr><td colspan="3">Carregando médias...</td></tr></tbody></table></div>
   <p class="sub" id="animalAverageNote" style="margin-top:10px">Total individual produzido nos últimos 30 dias dividido por 30.</p>
  </section>
+ <section class="panel" style="margin-top:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>Cadastro dos animais</h2><span class="sub">Edite os dados individuais de cada ficha</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Número</th><th>Animal</th><th>Situação</th><th>Ficha</th></tr></thead><tbody id="animalFichaRows"><tr><td colspan="4">Carregando animais...</td></tr></tbody></table></div>
+ </section>
 </div>
+<dialog id="animalFichaDialog" style="border:1px solid #dce5eb;border-radius:14px;width:min(620px,calc(100% - 28px));max-height:88vh;padding:20px;color:#183247">
+ <form id="animalFichaForm">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="animalFichaTitle">Editar ficha do animal</h2><button type="button" class="secondary" id="closeAnimalFicha">Fechar</button></div>
+  <div class="form-grid">
+   <div><label for="fApelido">Nome / apelido</label><input id="fApelido" maxlength="100"></div>
+   <div><label for="fSituacao">Situação</label><select id="fSituacao"><option value="em_lactacao">Em lactação</option><option value="seca_apartada">Seca / apartada</option><option value="novilha">Novilha</option><option value="bezerra">Bezerra</option><option value="outro">Outro</option></select></div>
+   <div><label for="fNascimento">Data de nascimento</label><input id="fNascimento" type="date"></div>
+   <div><label for="fSexo">Sexo</label><select id="fSexo"><option value="">Não informado</option><option value="femea">Fêmea</option><option value="macho">Macho</option><option value="nao_informado">Não informado</option></select></div>
+   <div><label for="fRaca">Raça</label><input id="fRaca" maxlength="80" placeholder="Ex.: Girolando"></div>
+   <div><label for="fIdentificador">Identificação externa</label><input id="fIdentificador" maxlength="100"></div>
+   <div><label for="fTipoIdentificador">Tipo de identificação</label><select id="fTipoIdentificador"><option value="">Não informado</option><option value="brinco">Brinco</option><option value="eletronico">Eletrônico</option><option value="tatuagem">Tatuagem</option><option value="outro">Outro</option></select></div>
+   <div><label for="fOrigem">Origem</label><select id="fOrigem"><option value="">Não informada</option><option value="nascimento">Nascimento</option><option value="compra">Compra</option><option value="transferencia">Transferência</option><option value="outro">Outro</option></select></div>
+   <div><label for="fEntrada">Data de entrada</label><input id="fEntrada" type="date"></div>
+   <div><label for="fPeso">Peso (kg)</label><input id="fPeso" type="number" min="0.1" max="2000" step="0.1"></div>
+   <div><label for="fPai">Nome do pai</label><input id="fPai" maxlength="100"></div>
+   <div><label for="fMae">Nome da mãe</label><input id="fMae" maxlength="100"></div>
+   <div style="grid-column:1/-1"><label for="fObservacoes">Observações</label><input id="fObservacoes" maxlength="1000"></div>
+  </div>
+  <div class="actions"><button type="submit" id="saveAnimalFicha">Salvar ficha</button></div>
+  <p id="animalFichaMessage" class="sub" role="status"></p>
+ </form>
+</dialog>
 <div id="messageGlobal" role="status"></div>
 </main>
 <script src="/static/js/auth.js"></script>
@@ -110,6 +136,8 @@ async function init(){
  $("productionDate").value=localDate(new Date());
  $("collectionType").addEventListener("change",()=>{$("animalField").classList.toggle("hidden",$("collectionType").value!=="individual");});
  $("createHerd").addEventListener("click",createHerd);
+ $("closeAnimalFicha").addEventListener("click",()=>$("animalFichaDialog").close());
+ $("animalFichaForm").addEventListener("submit",saveAnimalFicha);
  $("saveProduction").addEventListener("click",saveProduction);
 
  $("chartType").addEventListener("change",()=>{$("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");loadChart();});
@@ -137,6 +165,7 @@ async function load(){
  $("dry").textContent=data.secas_apartadas;
  $("todayLiters").textContent=Number(data.producao_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1});
  const previousChartAnimal=$("chartAnimal").value,previousProductionAnimal=$("animalSelect").value;
+ $("animalFichaRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||("Animal "+a.numero))+'</td><td>'+esc(statusLabel(a.situacao))+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+a.id+','+a.numero+')">✎ Editar</button></td></tr>').join("")||'<tr><td colspan="4">Nenhum animal cadastrado.</td></tr>';
  const options=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
  $("chartAnimal").innerHTML=options;$("animalSelect").innerHTML=options;
  if(data.animais.some(a=>String(a.id)===previousChartAnimal))$("chartAnimal").value=previousChartAnimal;
@@ -234,6 +263,35 @@ function drawChart(items){
  const points=items.map((x,i)=>({x:p.l+(w-p.l-p.r)*(items.length===1?0.5:i/(items.length-1)),y:h-p.b-(x.litros/max)*(h-p.t-p.b),label:new Date(x.data+"T12:00:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}));
  ctx.strokeStyle="#168451";ctx.lineWidth=2.5;ctx.beginPath();points.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();
  points.forEach(q=>{ctx.fillStyle="#163b63";ctx.beginPath();ctx.arc(q.x,q.y,3.5,0,Math.PI*2);ctx.fill();ctx.fillStyle="#71808d";ctx.textAlign="center";ctx.fillText(q.label,q.x,h-8);});
+}
+let editingAnimalId=null;
+async function editAnimalFicha(id,numero){
+ try{
+  editingAnimalId=id;
+  const data=await api("/api/pecuaria/leite/animais/"+id+"/ficha?fazenda_id="+farmId);
+  const a=data.animal||{},f=data.ficha||{};
+  $("animalFichaTitle").textContent="Editar ficha — Animal Nº "+numero;
+  const values={fApelido:a.apelido,fSituacao:a.situacao||"em_lactacao",fNascimento:a.data_nascimento,fSexo:f.sexo,fRaca:f.raca,fIdentificador:f.identificador_externo,fTipoIdentificador:f.tipo_identificador,fOrigem:f.origem,fEntrada:f.data_entrada,fPeso:f.peso_kg,fPai:f.nome_pai,fMae:f.nome_mae,fObservacoes:f.observacoes};
+  Object.entries(values).forEach(([id,value])=>$(id).value=value??"");
+  $("animalFichaMessage").textContent="";
+  $("animalFichaDialog").showModal();
+ }catch(e){$("messageGlobal").textContent=e.message;}
+}
+async function saveAnimalFicha(event){
+ event.preventDefault();
+ if(!editingAnimalId)return;
+ const value=id=>$(id).value.trim()||null;
+ const peso=value("fPeso");
+ const payload={apelido:value("fApelido"),situacao:$("fSituacao").value,data_nascimento:value("fNascimento"),sexo:value("fSexo"),raca:value("fRaca"),identificador_externo:value("fIdentificador"),tipo_identificador:value("fTipoIdentificador"),origem:value("fOrigem"),data_entrada:value("fEntrada"),peso_kg:peso===null?null:Number(peso),nome_pai:value("fPai"),nome_mae:value("fMae"),observacoes:value("fObservacoes")};
+ try{
+  $("saveAnimalFicha").disabled=true;
+  const result=await api("/api/pecuaria/leite/animais/"+editingAnimalId+"/ficha?fazenda_id="+farmId,{method:"POST",body:JSON.stringify(payload)});
+  $("animalFichaMessage").textContent=result.mensagem||"Ficha salva.";
+  await load();
+  $("animalFichaDialog").close();
+  $("messageGlobal").textContent="Ficha do animal atualizada.";
+ }catch(e){$("animalFichaMessage").textContent=e.message;}
+ finally{$("saveAnimalFicha").disabled=false;}
 }
 async function createHerd(){
  try{const quantidade=Number($("initialCount").value);const r=await api("/api/pecuaria/leite/rebanho/inicial?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({quantidade})});$("messageGlobal").textContent=r.quantidade_criada+" fichas individuais criadas.";await load();}
