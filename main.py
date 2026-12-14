@@ -22,6 +22,7 @@ from database.models import (
     AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
     LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento, FichaAnimalLeite,
     MovimentacaoFinanceiraLeite,
+    EventoZootecnicoLeite,
 )
 
 
@@ -37,6 +38,18 @@ app = FastAPI(title="ZyTerra")
 # ============================================================
 
 Base.metadata.create_all(bind=engine)
+
+class EventoZootecnicoDados(BaseModel):
+    categoria: str
+    evento: str
+    data_evento: str
+    animal_id: Optional[int] = None
+    descricao: Optional[str] = None
+    produto: Optional[str] = None
+    quantidade: Optional[float] = None
+    unidade: Optional[str] = None
+    carencia_ate: Optional[str] = None
+
 
 class MovimentacaoFinanceiraDados(BaseModel):
     tipo: str
@@ -1620,6 +1633,136 @@ def resumo_financeiro_leite(fazenda_id: int, inicio: Optional[str] = None,
             "receitas_realizadas": float(receita), "despesas_realizadas": float(despesa),
             "saldo_realizado": float(receita - despesa),
             "observacao": "O resumo considera somente lançamentos com status realizado."}
+
+
+# ============================================================
+# HISTÓRICO ZOOTÉCNICO — NUTRIÇÃO, SANIDADE E REPRODUÇÃO
+# ============================================================
+
+@app.get("/api/pecuaria/leite/eventos")
+def listar_eventos_zootecnicos(fazenda_id: int, categoria: Optional[str] = None,
+                               animal_id: Optional[int] = None,
+                               usuario: Usuario = Depends(obter_usuario_atual),
+                               db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db)
+    query = db.query(EventoZootecnicoLeite).filter(
+        EventoZootecnicoLeite.fazenda_id == fazenda_id)
+    if categoria:
+        query = query.filter(EventoZootecnicoLeite.categoria == categoria)
+    if animal_id:
+        query = query.filter(EventoZootecnicoLeite.animal_id == animal_id)
+    registros = query.order_by(EventoZootecnicoLeite.data_evento.desc(),
+                               EventoZootecnicoLeite.id.desc()).limit(300).all()
+    return {"eventos": [{
+        "id": x.id, "animal_id": x.animal_id, "categoria": x.categoria,
+        "evento": x.evento, "descricao": x.descricao, "produto": x.produto,
+        "quantidade": x.quantidade, "unidade": x.unidade,
+        "data_evento": x.data_evento.isoformat(),
+        "carencia_ate": x.carencia_ate.isoformat() if x.carencia_ate else None
+    } for x in registros]}
+
+
+@app.post("/api/pecuaria/leite/eventos")
+def criar_evento_zootecnico(dados: EventoZootecnicoDados, fazenda_id: int,
+                            usuario: Usuario = Depends(obter_usuario_atual),
+                            db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    categoria = dados.categoria.strip().lower()
+    if categoria not in {"nutricao", "sanidade", "reproducao", "manejo"}:
+        raise HTTPException(status_code=400, detail="Categoria de evento inválida.")
+    evento = dados.evento.strip()
+    if not evento or len(evento) > 100:
+        raise HTTPException(status_code=400, detail="Informe o tipo de evento.")
+    try:
+        data_evento = date.fromisoformat(dados.data_evento)
+        carencia = date.fromisoformat(dados.carencia_ate) if dados.carencia_ate else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data do evento ou carência inválida.")
+    if carencia and carencia < data_evento:
+        raise HTTPException(status_code=400, detail="A carência não pode terminar antes do evento.")
+    if dados.quantidade is not None and dados.quantidade < 0:
+        raise HTTPException(status_code=400, detail="Quantidade não pode ser negativa.")
+    if dados.animal_id is not None:
+        animal = db.query(AnimalLeite).filter(
+            AnimalLeite.id == dados.animal_id,
+            AnimalLeite.fazenda_id == fazenda_id,
+            AnimalLeite.ativo == 1).first()
+        if not animal:
+            raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
+    item = EventoZootecnicoLeite(
+        fazenda_id=fazenda_id, animal_id=dados.animal_id,
+        categoria=categoria, evento=evento,
+        descricao=(dados.descricao or "").strip() or None,
+        produto=(dados.produto or "").strip() or None,
+        quantidade=dados.quantidade,
+        unidade=(dados.unidade or "").strip() or None,
+        data_evento=data_evento, carencia_ate=carencia,
+        registrado_por=usuario.id)
+    db.add(item)
+    db.flush()
+    registrar_auditoria(db, usuario.id, "evento_zootecnico_criado",
+                        "evento_zootecnico_leite", item.id, fazenda_id,
+                        f"{categoria}: {evento}")
+    db.commit()
+    return {"ok": True, "id": item.id, "mensagem": "Evento zootécnico registrado."}
+
+
+@app.get("/api/pecuaria/leite/inteligencia")
+def inteligencia_leite(fazenda_id: int,
+                       usuario: Usuario = Depends(obter_usuario_atual),
+                       db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    hoje = datetime.utcnow().date()
+    inicio_atual = hoje - timedelta(days=6)
+    inicio_anterior = hoje - timedelta(days=13)
+    fim_anterior = hoje - timedelta(days=7)
+    atual = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id,
+        ProducaoLeite.data_producao >= inicio_atual,
+        ProducaoLeite.data_producao <= hoje).scalar() or 0
+    anterior = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id,
+        ProducaoLeite.data_producao >= inicio_anterior,
+        ProducaoLeite.data_producao <= fim_anterior).scalar() or 0
+    eventos_carencia = db.query(EventoZootecnicoLeite).filter(
+        EventoZootecnicoLeite.fazenda_id == fazenda_id,
+        EventoZootecnicoLeite.categoria == "sanidade",
+        EventoZootecnicoLeite.carencia_ate >= hoje).order_by(
+            EventoZootecnicoLeite.carencia_ate.asc()).all()
+    alertas = []
+    if anterior > 0:
+        variacao = (float(atual) - float(anterior)) / float(anterior) * 100
+        if variacao <= -10:
+            alertas.append({"tipo": "producao", "nivel": "atencao",
+                "titulo": "Redução na produção semanal",
+                "mensagem": f"A produção registrada nos últimos 7 dias caiu {abs(variacao):.1f}% em relação aos 7 dias anteriores.",
+                "base": "Comparação dos litros registrados nos dois períodos; não identifica a causa."})
+        elif variacao >= 10:
+            alertas.append({"tipo": "producao", "nivel": "informativo",
+                "titulo": "Aumento na produção semanal",
+                "mensagem": f"A produção registrada aumentou {variacao:.1f}% em relação aos 7 dias anteriores.",
+                "base": "Comparação dos litros registrados nos dois períodos; não atribui causalidade."})
+    else:
+        alertas.append({"tipo": "dados", "nivel": "informativo",
+            "titulo": "Histórico insuficiente para comparação",
+            "mensagem": "Registre a produção por mais dias para habilitar comparações semanais.",
+            "base": "Não há volume anterior registrado para comparação."})
+    for e in eventos_carencia:
+        animal = db.query(AnimalLeite).filter(
+            AnimalLeite.id == e.animal_id,
+            AnimalLeite.fazenda_id == fazenda_id).first() if e.animal_id else None
+        alertas.append({"tipo": "carencia", "nivel": "atencao",
+            "titulo": "Período de carência registrado",
+            "mensagem": f"{e.evento}: carência até {e.carencia_ate.isoformat()}.",
+            "animal": f"Nº {animal.numero}" if animal else "Rebanho",
+            "base": "Data informada no registro sanitário. Confirmar orientação do médico-veterinário e rótulo do produto antes de liberar leite."})
+    return {"fazenda_id": fazenda_id,
+            "periodo_atual": {"inicio": inicio_atual.isoformat(), "fim": hoje.isoformat(), "litros": float(atual)},
+            "periodo_anterior": {"inicio": inicio_anterior.isoformat(), "fim": fim_anterior.isoformat(), "litros": float(anterior)},
+            "alertas": alertas,
+            "observacao": "Indicadores descritivos baseados nos registros da propriedade; não são diagnóstico nem previsão."}
 
 
 # ============================================================
