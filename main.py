@@ -1183,7 +1183,10 @@ def cadastrar_rebanho_inicial(dados: CadastroInicialRebanho,
     if existente:
         raise HTTPException(status_code=409, detail="O rebanho já possui animais cadastrados. Use a opção de adicionar animais.")
     for numero in range(1, dados.quantidade + 1):
-        db.add(AnimalLeite(fazenda_id=fazenda_id, numero=numero))
+        animal = AnimalLeite(fazenda_id=fazenda_id, numero=numero)
+        db.add(animal)
+        db.flush()
+        db.add(FichaAnimalLeite(fazenda_id=fazenda_id, animal_id=animal.id))
     registrar_auditoria(db, usuario.id, "rebanho_leiteiro_inicializado", "animais_leite",
                         None, fazenda_id, f"Quantidade inicial: {dados.quantidade}")
     db.commit()
@@ -1215,6 +1218,7 @@ def adicionar_animal_leite(dados: NovoAnimalLeite, fazenda_id: int,
                          data_nascimento=nascimento, situacao=dados.situacao)
     db.add(animal)
     db.flush()
+    db.add(FichaAnimalLeite(fazenda_id=fazenda_id, animal_id=animal.id))
     registrar_auditoria(db, usuario.id, "animal_leite_cadastrado", "animal_leite",
                         animal.id, fazenda_id, f"Número {numero}")
     db.commit()
