@@ -201,7 +201,7 @@ async function loadCalendarMonth(){
  if(!farmId)return;
  const y=calendarMonth.getFullYear(),m=calendarMonth.getMonth();
  const first=new Date(y,m,1),last=new Date(y,m+1,0);
- const start=first.toISOString().slice(0,10),end=last.toISOString().slice(0,10);
+ const start=localDate(first),end=localDate(last);
  $("calendarMonthTitle").textContent=first.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
  $("productionMonthGrid").innerHTML=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"].map(d=>'<div class="calendar-weekday">'+d+'</div>').join("");
  try{
