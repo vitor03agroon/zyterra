@@ -1386,7 +1386,7 @@ def movimentar_animal_lote(animal_id: int, dados: MovimentarAnimalLote,
     if not animal or not lote:
         raise HTTPException(status_code=404, detail="Animal ou lote não encontrado nesta propriedade.")
     try:
-        data_evento = date.fromisoformat(dados.data) if dados.data else date.today()
+        data_evento = date.fromisoformat(dados.data) if dados.data else data_atual_brasilia()
     except ValueError:
         raise HTTPException(status_code=400, detail="Data de movimentação inválida.")
     atual = db.query(AnimalLoteEvento).filter(
@@ -1427,10 +1427,10 @@ def atualizar_situacao_animal(animal_id: int, dados: AtualizarSituacaoAnimal,
     if not animal:
         raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
     try:
-        inicio = date.fromisoformat(dados.data_inicio) if dados.data_inicio else date.today()
+        inicio = date.fromisoformat(dados.data_inicio) if dados.data_inicio else data_atual_brasilia()
     except ValueError:
         raise HTTPException(status_code=400, detail="Data de início inválida.")
-    if inicio > date.today():
+    if inicio > data_atual_brasilia():
         raise HTTPException(status_code=400, detail="A data de início não pode estar no futuro.")
     anterior = animal.situacao
     if anterior == dados.situacao:
@@ -1525,7 +1525,7 @@ def obter_ficha_animal(animal_id: int, fazenda_id: int,
         ProducaoLeite.data_producao == data_atual_brasilia()
     ).scalar()
     nascimento = animal.data_nascimento
-    idade_dias = (datetime.utcnow().date() - nascimento).days if nascimento else None
+    idade_dias = (data_atual_brasilia() - nascimento).days if nascimento else None
     return {
         "animal": {
             "id": animal.id, "numero": animal.numero, "apelido": animal.apelido,
@@ -1567,9 +1567,9 @@ def salvar_ficha_animal(animal_id: int, dados: FichaAnimalDados, fazenda_id: int
         raise HTTPException(status_code=400, detail="Situação produtiva inválida.")
     nascimento = _parse_data_opcional(dados.data_nascimento, "data de nascimento")
     entrada = _parse_data_opcional(dados.data_entrada, "data de entrada")
-    if nascimento and nascimento > datetime.utcnow().date():
+    if nascimento and nascimento > data_atual_brasilia():
         raise HTTPException(status_code=400, detail="Nascimento não pode estar no futuro.")
-    if entrada and entrada > datetime.utcnow().date():
+    if entrada and entrada > data_atual_brasilia():
         raise HTTPException(status_code=400, detail="Data de entrada não pode estar no futuro.")
     if dados.peso_kg is not None and not (0 < dados.peso_kg <= 2000):
         raise HTTPException(status_code=400, detail="Informe um peso válido em kg.")
@@ -1585,7 +1585,7 @@ def salvar_ficha_animal(animal_id: int, dados: FichaAnimalDados, fazenda_id: int
         db.add(SituacaoAnimalEvento(
             fazenda_id=fazenda_id, animal_id=animal_id,
             situacao_anterior=animal.situacao, situacao_nova=dados.situacao,
-            data_inicio=datetime.utcnow().date(), motivo="Atualização pela ficha cadastral",
+            data_inicio=data_atual_brasilia(), motivo="Atualização pela ficha cadastral",
             registrado_por=usuario.id
         ))
         animal.situacao = dados.situacao
@@ -1684,7 +1684,7 @@ def analise_financeira_leite(fazenda_id: int, inicio: Optional[str] = None,
     from datetime import date
     from sqlalchemy import func
     validar_acesso_leite(usuario, fazenda_id, db)
-    hoje = date.today()
+    hoje = data_atual_brasilia()
     try:
         data_inicio = date.fromisoformat(inicio) if inicio else hoje.replace(day=1)
         data_fim = date.fromisoformat(fim) if fim else hoje
@@ -1742,7 +1742,7 @@ def resumo_financeiro_leite(fazenda_id: int, inicio: Optional[str] = None,
     from datetime import date
     from sqlalchemy import func
     validar_acesso_leite(usuario, fazenda_id, db)
-    hoje = date.today()
+    hoje = data_atual_brasilia()
     data_inicio = date.fromisoformat(inicio) if inicio else hoje.replace(day=1)
     data_fim = date.fromisoformat(fim) if fim else hoje
     if data_inicio > data_fim or (data_fim - data_inicio).days > 731:
@@ -1841,7 +1841,7 @@ def inteligencia_leite(fazenda_id: int,
                        db: Session = Depends(get_db)):
     from sqlalchemy import func
     validar_acesso_leite(usuario, fazenda_id, db)
-    hoje = datetime.utcnow().date()
+    hoje = data_atual_brasilia()
     inicio_atual = hoje - timedelta(days=6)
     inicio_anterior = hoje - timedelta(days=13)
     fim_anterior = hoje - timedelta(days=7)
