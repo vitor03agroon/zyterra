@@ -200,3 +200,23 @@ class MovimentacaoFinanceiraLeite(Base):
     contraparte = Column(String(160), nullable=True)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# ============================================================
+# EVENTOS ZOOTÉCNICOS — NUTRIÇÃO, SANIDADE E REPRODUÇÃO
+# ============================================================
+class EventoZootecnicoLeite(Base):
+    __tablename__ = "eventos_zootecnicos_leite"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    animal_id = Column(Integer, ForeignKey("animais_leite.id"), nullable=True, index=True)
+    categoria = Column(String(20), nullable=False, index=True)
+    evento = Column(String(100), nullable=False)
+    descricao = Column(Text, nullable=True)
+    produto = Column(String(160), nullable=True)
+    quantidade = Column(Float, nullable=True)
+    unidade = Column(String(30), nullable=True)
+    data_evento = Column(Date, nullable=False, index=True)
+    carencia_ate = Column(Date, nullable=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
