@@ -1197,6 +1197,29 @@ def consultar_producao_leite(fazenda_id: int, inicio: str, fim: str, tipo: str =
     return {"tipo": tipo, "total_litros": total, "dias_com_registro": dias, "media_dia_com_registro": round(total / dias, 2) if dias else 0, "serie": serie}
 
 
+@app.get("/api/pecuaria/leite/ranking")
+def ranking_producao_leite(fazenda_id: int, inicio: str, fim: str, usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    from datetime import date
+    from sqlalchemy import func
+    validar_acesso_leite(usuario, fazenda_id, db)
+    try:
+        di, df = date.fromisoformat(inicio), date.fromisoformat(fim)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Informe datas válidas.")
+    if df < di or (df - di).days > 370:
+        raise HTTPException(status_code=400, detail="Período inválido.")
+    rows = db.query(AnimalLeite.id, AnimalLeite.numero, AnimalLeite.apelido, func.coalesce(func.sum(ProducaoLeite.litros), 0).label("litros")).outerjoin(
+        ProducaoLeite, (ProducaoLeite.animal_id == AnimalLeite.id) &
+        (ProducaoLeite.fazenda_id == fazenda_id) &
+        (ProducaoLeite.data_producao >= di) & (ProducaoLeite.data_producao <= df) &
+        (ProducaoLeite.tipo_coleta == "individual")
+    ).filter(AnimalLeite.fazenda_id == fazenda_id, AnimalLeite.ativo == 1).group_by(
+        AnimalLeite.id, AnimalLeite.numero, AnimalLeite.apelido
+    ).order_by(func.sum(ProducaoLeite.litros).desc()).all()
+    ranking = [{"animal_id": x.id, "numero": x.numero, "apelido": x.apelido, "litros_periodo": float(x.litros or 0)} for x in rows]
+    return {"inicio": di.isoformat(), "fim": df.isoformat(), "ranking": ranking}
+
+
 
 # ============================================================
 # REBANHO — LOTES, MOVIMENTAÇÕES E HISTÓRICO DE SITUAÇÃO
