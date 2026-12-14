@@ -215,7 +215,7 @@ async function loadCalendarDay(){
   $("calendarDayIndividual").textContent=ind.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
   $("calendarDayCollective").textContent=col.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
   $("calendarDayTotal").textContent=(ind+col).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
-  $("calendarDayEntries").textContent=String((ind>0?1:0)+(col>0?1:0));
+  $("calendarDayEntries").textContent=String(Number(individual.quantidade_registros||0)+Number(collective.quantidade_registros||0));
   $("calendarDayNote").textContent="Individual: soma dos registros por animal. Coletiva: volume lançado por lote. Os volumes permanecem separados e não são rateados.";
  }catch(e){$("calendarDayNote").textContent="Não foi possível consultar esse dia: "+e.message;}
 }
