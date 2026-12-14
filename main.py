@@ -1720,7 +1720,8 @@ def analise_financeira_leite(fazenda_id: int, inicio: Optional[str] = None,
         "inicio": data_inicio.isoformat(), "fim": data_fim.isoformat(),
         **totais,
         "saldo_realizado": totais["receita_realizado"] - totais["despesa_realizado"],
-        "saldo_previsto": totais["receita_previsto"] - totais["despesa_previsto"],
+        "saldo_previsto": (totais["receita_previsto"] + totais["receita_pendente"]) - (totais["despesa_previsto"] + totais["despesa_pendente"]),
+        "total_pendente": totais["receita_pendente"] + totais["despesa_pendente"],
         "categorias": [{"tipo": t, "categoria": c, "valor": float(v)} for t, c, v in categorias],
         "serie_mensal": [serie[k] for k in sorted(serie)]
     }
