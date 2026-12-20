@@ -34,3 +34,27 @@ class ProductionCalendarContractTests(unittest.TestCase):
         self.assertIn('totals.individual', page)
         self.assertIn('totals.coletiva', page)
         self.assertNotIn('const total=Object.values(map).reduce((a,b)=>a+b,0)', page)
+
+
+class HerdCompletenessContractTests(unittest.TestCase):
+    def test_completeness_endpoint_is_read_only_and_farm_scoped(self):
+        source = (ROOT / "main.py").read_text(encoding="utf-8")
+        start = source.index('@app.get("/api/pecuaria/leite/cadastro/completude")')
+        end = source.index('@app.post("/api/pecuaria/leite/animais/{animal_id}/ficha")', start)
+        endpoint = source[start:end]
+        self.assertIn("validar_acesso_leite(usuario, fazenda_id, db)", endpoint)
+        self.assertIn("AnimalLeite.fazenda_id == fazenda_id", endpoint)
+        self.assertIn("FichaAnimalLeite.fazenda_id == fazenda_id", endpoint)
+        self.assertNotIn("db.commit()", endpoint)
+        self.assertIn('"percentual_completo"', endpoint)
+        self.assertIn('"faltantes"', endpoint)
+
+    def test_pecuaria_displays_completeness_and_direct_edit_action(self):
+        page = (ROOT / "static" / "pecuaria.html").read_text(encoding="utf-8")
+        self.assertIn("Completude cadastral do rebanho", page)
+        self.assertIn("/api/pecuaria/leite/cadastro/completude", page)
+        self.assertIn("Completar ficha", page)
+
+    def test_dashboard_version_is_1_2_0(self):
+        dashboard = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("VERSÃO 1.2.0", dashboard)
