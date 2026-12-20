@@ -1,0 +1,42 @@
+name: Validacao ZyTerra
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fase-1/**"]
+
+jobs:
+  verificacoes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verificar sintaxe Python
+        run: python -m compileall -q .
+      - name: Verificar sintaxe JavaScript embutido
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          for html in Path("static").glob("*.html"):
+              source = html.read_text(encoding="utf-8")
+              for index, match in enumerate(re.finditer(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script\\s*>", source, re.I | re.S)):
+                  code = match.group(1).strip()
+                  if not code:
+                      continue
+                  with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as file:
+                      file.write(code)
+                      file.flush()
+                      result = subprocess.run(["node", "--check", file.name], capture_output=True, text=True)
+                      if result.returncode:
+                          raise SystemExit(f"Erro em {html}, script {index + 1}:\\n{result.stderr}")
+          print("Sintaxe JavaScript validada.")
+          PY
