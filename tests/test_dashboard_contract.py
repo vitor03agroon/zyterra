@@ -20,7 +20,7 @@ class DashboardContractTests(unittest.TestCase):
         self.assertIn('term.includes("simulador")', DASHBOARD)
 
     def test_dashboard_version_was_updated(self):
-        self.assertIn("VERSÃO 1.2.0", DASHBOARD)
+        self.assertIn("VERSÃO 1.3.1", DASHBOARD)
 
 
 if __name__ == "__main__":
@@ -57,7 +57,7 @@ class HerdCompletenessContractTests(unittest.TestCase):
 
     def test_dashboard_version_is_1_2_0(self):
         dashboard = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("VERSÃO 1.2.0", dashboard)
+        self.assertIn("VERSÃO 1.3.1", dashboard)
 
 
 class OperationalIntelligenceContractTests(unittest.TestCase):
@@ -65,7 +65,27 @@ class OperationalIntelligenceContractTests(unittest.TestCase):
         source = (ROOT / "main.py").read_text(encoding="utf-8")
         page = (ROOT / "static" / "inteligencia_operacional.html").read_text(encoding="utf-8")
         self.assertIn('@app.get("/inteligencia-operacional"', source)
-        for tool in ("Eficiência alimentar", "Rotação de pastagens", "Manutenção", "Equipe", "Contratos"):
+        for tool, href in (
+            ("Eficiência alimentar", "/static/eficiencia-alimentar.html"),
+            ("Rotação de pastagens", "/static/rotacao-pastagens.html"),
+            ("Manutenção", "/static/manutencao.html"),
+            ("Equipe", "/static/equipe.html"),
+            ("Contratos", "/static/contratos.html"),
+        ):
             self.assertIn(tool, page)
-        self.assertIn("não gravam dados no banco", page)
+            self.assertIn(href, page)
+
+    def test_each_operational_tool_has_its_own_page_and_calculation(self):
+        pages = {
+            "eficiencia-alimentar.html": "calcFeed",
+            "rotacao-pastagens.html": "calcPasture",
+            "manutencao.html": "calcMachine",
+            "equipe.html": "calcTeam",
+            "contratos.html": "calcContract",
+        }
+        for filename, calculation in pages.items():
+            page = (ROOT / "static" / filename).read_text(encoding="utf-8")
+            self.assertIn(calculation, page)
+            self.assertIn("Inteligência operacional", page)
+            self.assertIn("valueAsNumber", page)
 
