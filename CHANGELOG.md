@@ -1,5 +1,13 @@
 # Histórico de versões — ZyTerra
 
+## 1.3.1 — Organização da Inteligência Operacional
+
+- Substituída a navegação por abas por uma página inicial com cartões de acesso a cada área.
+- Cada ferramenta abre em uma tela dedicada, com retorno para a visão geral.
+- Corrigida a leitura de números com vírgula decimal nos cálculos.
+- Atualizada a versão exibida no Dashboard.
+
+
 ## 1.3.0 — Inteligência operacional inicial
 
 - Adicionado módulo de Inteligência Operacional com calculadoras de eficiência alimentar/IOFC, dimensionamento matemático de rotação de piquetes, manutenção por horímetro, produtividade por hora-homem e prazo de contratos.
