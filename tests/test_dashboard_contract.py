@@ -19,8 +19,14 @@ class DashboardContractTests(unittest.TestCase):
         self.assertIn('term.includes("finance")', DASHBOARD)
         self.assertIn('term.includes("simulador")', DASHBOARD)
 
+    def test_operational_intelligence_is_in_workspace_navigation(self):
+        self.assertIn('href="/inteligencia-operacional"', DASHBOARD)
+        self.assertIn(">Inteligência Operacional", DASHBOARD)
+        dairy = (ROOT / "static" / "pecuaria.html").read_text(encoding="utf-8")
+        self.assertNotIn('href="/inteligencia-operacional"', dairy)
+
     def test_dashboard_version_was_updated(self):
-        self.assertIn("VERSÃO 1.3.1", DASHBOARD)
+        self.assertIn("VERSÃO 1.3.2", DASHBOARD)
 
 
 if __name__ == "__main__":
@@ -57,7 +63,7 @@ class HerdCompletenessContractTests(unittest.TestCase):
 
     def test_dashboard_version_is_1_2_0(self):
         dashboard = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("VERSÃO 1.3.1", dashboard)
+        self.assertIn("VERSÃO 1.3.2", dashboard)
 
 
 class OperationalIntelligenceContractTests(unittest.TestCase):
