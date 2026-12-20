@@ -1,5 +1,12 @@
 # Histórico de versões — ZyTerra
 
+## 1.3.0 — Inteligência operacional inicial
+
+- Adicionado módulo de Inteligência Operacional com calculadoras de eficiência alimentar/IOFC, dimensionamento matemático de rotação de piquetes, manutenção por horímetro, produtividade por hora-homem e prazo de contratos.
+- Integrado acesso ao módulo na área de Produção Leiteira e na busca global do Dashboard.
+- Ferramentas identificadas como planejamento local: não gravam dados no banco e não substituem validação técnica, manual do fabricante ou controle contratual oficial.
+- Sem alteração de schema, migração ou escrita em dados existentes.
+
 ## 1.2.0 — Completude cadastral do rebanho
 
 - Adicionado diagnóstico por propriedade para identificar fichas de animais com dados essenciais pendentes.

@@ -1130,6 +1130,11 @@ def simulador():
     return file_response("simulador.html")
 
 
+@app.get("/inteligencia-operacional", response_class=HTMLResponse)
+def inteligencia_operacional():
+    return file_response("inteligencia_operacional.html")
+
+
 @app.get("/pecuaria", response_class=HTMLResponse)
 def pecuaria():
     return file_response("pecuaria.html")
