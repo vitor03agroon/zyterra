@@ -51,7 +51,7 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   <article class="panel"><div class="stat-label">Animais cadastrados</div><div class="stat-value" id="totalAnimals">0</div></article>
   <article class="panel"><div class="stat-label">Em lactação</div><div class="stat-value" id="lactating">0</div></article>
   <article class="panel"><div class="stat-label">Secas / apartadas</div><div class="stat-value" id="dry">0</div></article>
-  <article class="panel"><div class="stat-label">Produção de hoje</div><div class="stat-value"><span id="todayLiters">0</span> <small style="font-size:13px">L</small></div></article>
+  <article class="panel"><div class="stat-label">Produção individual hoje</div><div class="stat-value"><span id="todayLiters">0</span> <small style="font-size:13px">L</small></div><div class="stat-label" style="margin-top:7px">Produção coletiva: <strong id="collectiveTodayLiters">0 L</strong></div></article>
  </section>
  <section class="layout">
   <article class="panel">
@@ -163,7 +163,7 @@ async function load(){
  $("totalAnimals").textContent=data.total_animais;
  $("lactating").textContent=data.em_lactacao;
  $("dry").textContent=data.secas_apartadas;
- $("todayLiters").textContent=Number(data.producao_hoje).toLocaleString("pt-BR",{maximumFractionDigits:1});
+ $("todayLiters").textContent=Number(data.producao_hoje_individual??data.producao_hoje??0).toLocaleString("pt-BR",{maximumFractionDigits:1}); $("collectiveTodayLiters").textContent=Number(data.producao_hoje_coletiva||0).toLocaleString("pt-BR",{maximumFractionDigits:1});
  const previousChartAnimal=$("chartAnimal").value,previousProductionAnimal=$("animalSelect").value;
  $("animalFichaRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||("Animal "+a.numero))+'</td><td>'+esc(statusLabel(a.situacao))+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+a.id+','+a.numero+')">✎ Editar</button></td></tr>').join("")||'<tr><td colspan="4">Nenhum animal cadastrado.</td></tr>';
  const options=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
