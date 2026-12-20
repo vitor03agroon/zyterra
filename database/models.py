@@ -234,3 +234,19 @@ class PrecoLeiteRecebido(Base):
     observacao = Column(String(1000), nullable=True)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# DIÁRIO OPERACIONAL — OCORRÊNCIAS DE CAMPO
+class OcorrenciaCampo(Base):
+    __tablename__ = "ocorrencias_campo"
+    id = Column(Integer, primary_key=True, index=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    local = Column(String(180), nullable=False)
+    categoria = Column(String(60), nullable=False)
+    descricao = Column(Text, nullable=False)
+    severidade = Column(String(20), nullable=False, default="media")
+    responsavel = Column(String(120), nullable=True)
+    status = Column(String(20), nullable=False, default="aberta", index=True)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+    encerrado_em = Column(DateTime, nullable=True)
