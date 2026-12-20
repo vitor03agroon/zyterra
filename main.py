@@ -877,19 +877,32 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     inicio_serie = hoje - timedelta(days=29)
     registros_serie = db.query(
         ProducaoLeite.data_producao,
+        ProducaoLeite.tipo_coleta,
         func.coalesce(func.sum(ProducaoLeite.litros), 0).label("litros")
     ).filter(
         ProducaoLeite.fazenda_id.in_(fazenda_ids),
         ProducaoLeite.data_producao >= inicio_serie,
-        ProducaoLeite.data_producao <= hoje
-    ).group_by(ProducaoLeite.data_producao).all()
-    mapa_serie = {row.data_producao: float(row.litros or 0) for row in registros_serie}
-    serie_30_dias = [
+        ProducaoLeite.data_producao <= hoje,
+        ProducaoLeite.tipo_coleta.in_(["individual", "lote"])
+    ).group_by(
+        ProducaoLeite.data_producao, ProducaoLeite.tipo_coleta
+    ).all()
+    mapas_serie = {"individual": {}, "coletiva": {}}
+    for row in registros_serie:
+        tipo = "individual" if row.tipo_coleta == "individual" else "coletiva"
+        mapas_serie[tipo][row.data_producao] = float(row.litros or 0)
+    serie_individual_30_dias = [
         {"data": (hoje - timedelta(days=offset)).isoformat(),
-         "litros": mapa_serie.get(hoje - timedelta(days=offset), 0.0)}
+         "litros": mapas_serie["individual"].get(hoje - timedelta(days=offset), 0.0)}
         for offset in range(29, -1, -1)
     ]
-    serie_7_dias = serie_30_dias[-7:]
+    serie_coletiva_30_dias = [
+        {"data": (hoje - timedelta(days=offset)).isoformat(),
+         "litros": mapas_serie["coletiva"].get(hoje - timedelta(days=offset), 0.0)}
+        for offset in range(29, -1, -1)
+    ]
+    serie_30_dias = serie_individual_30_dias
+    serie_7_dias = serie_individual_30_dias[-7:]
     return {"ok": True, "total_animais": int(total_animais),
             "em_lactacao": int(em_lactacao), "secas_apartadas": int(secas_apartadas),
             "registros_producao": int(registros_producao),
@@ -899,6 +912,8 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
             "saldo_realizado_mes": float(receitas_mes - despesas_mes),
             "alertas_disponiveis": False,
             "serie_7_dias": serie_7_dias, "serie_30_dias": serie_30_dias,
+            "serie_individual_30_dias": serie_individual_30_dias,
+            "serie_coletiva_30_dias": serie_coletiva_30_dias,
             "registros_analises": None, "analises_integradas": False}
 
 
