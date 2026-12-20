@@ -1,5 +1,12 @@
 # Histórico de versões — ZyTerra
 
+## 1.3.2 — Inteligência Operacional na Área de Trabalho
+
+- Move o acesso à Inteligência Operacional para a navegação principal da Área de Trabalho.
+- Remove o atalho da página de Pecuária Leiteira, mantendo o módulo e suas páginas sem alterações.
+- Atualiza a versão exibida no Dashboard.
+
+
 ## 1.3.1 — Organização da Inteligência Operacional
 
 - Substituída a navegação por abas por uma página inicial com cartões de acesso a cada área.
