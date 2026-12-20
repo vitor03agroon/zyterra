@@ -118,7 +118,7 @@
     <label>Matéria Orgânica (%)</label>
     <input id="mo" type="number" step="0.1" placeholder="EX: 2.4">
 
-    <button onclick="gerar()">Gerar Laudo Completo</button>
+    <button onclick="gerar()">Analisar parâmetros</button>
 
     <div id="resultado" class="result-box" style="display:none;"></div>
 
@@ -170,6 +170,15 @@ function gerar(){
 
     const cultura = document.getElementById("cultura").value;
     const meta = culturas_ideais[cultura];
+    const campos = ["ph","p","k","ca","mg","ctc","mo"];
+    const limites = {ph:[0,14],p:[0,10000],k:[0,10000],ca:[0,100],mg:[0,100],ctc:[0,200],mo:[0,100]};
+    for (const campo of campos) {
+        const valor = parseFloat(document.getElementById(campo).value);
+        if (!Number.isFinite(valor) || valor < limites[campo][0] || valor > limites[campo][1]) {
+            alert("Preencha todos os parâmetros com valores válidos. Verifique " + campo.toUpperCase() + ".");
+            return;
+        }
+    }
 
     const valores = {
         ph: parseFloat(document.getElementById("ph").value),
@@ -186,7 +195,7 @@ function gerar(){
         <b>Resultado inicial:</b><br>
     `;
 
-    resumo += valores.ph < meta.ph ? "• pH baixo → Recomenda calagem.<br>" : "• pH adequado.<br>";
+    resumo += valores.ph < meta.ph ? "• pH abaixo da referência interna.<br>" : "• pH adequado.<br>";
     resumo += valores.mo < meta.mo ? "• MO baixa.<br>" : "• MO adequada.<br>";
     
     document.getElementById("resultado").style.display = "block";
@@ -240,87 +249,18 @@ function gerarGraficos(real, ideal){
 // IA ZYTERRA – DIAGNÓSTICO COMPLETO
 // ===============================
 
-function iaCalagem(real, ideal, ctc = 10) {
-    if (real.ph >= ideal.ph) return "";
-
-    let delta = ideal.ph - real.ph;
-    let necessidade = (delta * ctc * 0.5).toFixed(1);
-
-    return `
-        <b> Calagem:</b><br>
-        Aplicar <b>${necessidade} ton/ha</b> de calcário PRNT 90%.<br><br>
-    `;
-}
-
-function iaGessagem(real, ideal) {
-    if (real.ca >= ideal.ca && real.mg >= ideal.mg) return "";
-    let out = "<b> Gessagem:</b><br>";
-    out += "• 1,0–1,5 ton/ha de gesso agrícola.<br>";
-    if (real.ca < ideal.ca) out += "• Cálcio baixo.<br>";
-    if (real.mg < ideal.mg) out += "• Magnésio baixo (use calcário dolomítico).<br>";
-    return out + "<br>";
-}
-
-function iaAdubacao(real, ideal, cultura) {
-    let out = "<b> Adubação NPK:</b><br>";
-
-    if (real.p < ideal.p * 0.8)
-        out += "• MAP/SFS (80–120 kg/ha P₂O₅).<br>";
-    if (real.k < ideal.k)
-        out += "• KCl (60–120 kg/ha K₂O).<br>";
-
-    const N = {
-        soja: "20–30 kg/ha",
-        milho: "80–150 kg/ha",
-        feijao: "30–80 kg/ha",
-        cafe: "200–350 kg/ha",
-        cana: "60–120 kg/ha",
-        hortalicas: "100–200 kg/ha"
-    };
-
-    out += `• Nitrogênio: ${N[cultura] || "Dose variável"}.<br>`;
-
-    if (real.mo < ideal.mo)
-        out += "• 2–6 ton/ha de composto orgânico.<br>";
-
-    out += "<br><b>Micronutrientes:</b><br>";
-    out += "• Boro 1–2 kg/ha<br>";
-    out += "• Zinco 2–5 kg/ha<br>";
-    out += "• Enxofre 10–30 kg/ha<br><br>";
-
-    return out;
-}
-
-function iaAlertas(real) {
-    let lista = [];
-
-    if (real.ph < 4.8) lista.push("Acidez severa — risco de toxidez de Alumínio.");
-    if (real.k > 250) lista.push("Potássio muito alto — desbalanço Ca/Mg.");
-    if (real.p > 60) lista.push("Fósforo excessivo — risco ambiental.");
-    if (real.mo > 6) lista.push("MO alta → ver drenagem.");
-
-    if (lista.length === 0) return "";
-    
-    let out = "<b> Alertas:</b><br>";
-    lista.forEach(a => out += "• " + a + "<br>");
-    return out + "<br>";
-}
-
 function iaLaudoCompleto(cultura, real, ideal) {
-    let html = `<hr><h2> IA – Laudo Agronômico</h2>`;
-    html += iaAlertas(real);
-    html += iaCalagem(real, ideal, real.ctc);
-    html += iaGessagem(real, ideal);
-    html += iaAdubacao(real, ideal, cultura);
-
-    html += `
-        <b>Conclusão:</b><br>
-        Laudo automático baseado em parâmetros EMBRAPA.<br><br>
-    `;
-
-    return html;
+    const itens = [["pH",real.ph,ideal.ph],["Fósforo",real.p,ideal.p],["Potássio",real.k,ideal.k],["Cálcio",real.ca,ideal.ca],["Magnésio",real.mg,ideal.mg],["CTC",real.ctc,ideal.ctc],["Matéria orgânica",real.mo,ideal.mo]];
+    const linhas = itens.map(function(item) {
+        const status = item[1] < item[2] ? "abaixo" : (item[1] > item[2] ? "acima" : "igual");
+        return "<li><b>" + item[0] + ":</b> " + status + " ao valor de referência interno.</li>";
+    }).join("");
+    return "<hr><h2>Comparação preliminar</h2>" +
+        "<p>Cultura selecionada: <b>" + cultura.toUpperCase() + "</b></p>" +
+        "<ul>" + linhas + "</ul>" +
+        "<p><b>Atenção técnica:</b> esta comparação usa referências internas simplificadas. Não constitui laudo agronômico nem recomendação de calagem, gessagem ou adubação.</p>" +
+        "<p>A definição de doses exige interpretação do laudo completo, método de análise, camada amostrada, textura, saturação por bases ou alumínio, cultura, produtividade esperada e condições regionais da área.</p>";
 }
-
 </script>
 
   <script src="/static/js/navigation.js" defer></script>
