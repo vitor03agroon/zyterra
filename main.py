@@ -27,7 +27,7 @@ from database.models import (
     AcessoSuporte, RegistroAuditoria, AnimalLeite, ProducaoLeite,
     LoteRebanho, AnimalLoteEvento, SituacaoAnimalEvento, FichaAnimalLeite,
     MovimentacaoFinanceiraLeite,
-    EventoZootecnicoLeite, PrecoLeiteRecebido,
+    EventoZootecnicoLeite, PrecoLeiteRecebido, OcorrenciaCampo,
 )
 
 
@@ -307,6 +307,14 @@ class NovoAnimalLeite(BaseModel):
     apelido: Optional[str] = None
     data_nascimento: Optional[str] = None
     situacao: str = "em_lactacao"
+
+class OcorrenciaCampoDados(BaseModel):
+    local: str
+    categoria: str
+    descricao: str
+    severidade: str = "media"
+    responsavel: Optional[str] = None
+
 
 class RegistroProducaoLeite(BaseModel):
     animal_id: Optional[int] = None
@@ -1286,6 +1294,76 @@ def adicionar_animal_leite(dados: NovoAnimalLeite, fazenda_id: int,
     db.commit()
     return {"ok": True, "animal": {"id": animal.id, "numero": animal.numero,
             "apelido": animal.apelido, "situacao": animal.situacao}}
+
+
+@app.post("/api/operacional/ocorrencias")
+def criar_ocorrencia_campo(dados: OcorrenciaCampoDados, fazenda_id: int,
+        usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    local, categoria, descricao = dados.local.strip(), dados.categoria.strip(), dados.descricao.strip()
+    if not local or not categoria or not descricao:
+        raise HTTPException(status_code=400, detail="Local, categoria e descrição são obrigatórios.")
+    if dados.severidade not in {"baixa", "media", "alta", "critica"}:
+        raise HTTPException(status_code=400, detail="Severidade inválida.")
+    item = OcorrenciaCampo(fazenda_id=fazenda_id, local=local[:180], categoria=categoria[:60],
+        descricao=descricao[:2000], severidade=dados.severidade,
+        responsavel=(dados.responsavel or "").strip()[:120] or None, registrado_por=usuario.id)
+    db.add(item); db.flush()
+    registrar_auditoria(db, usuario.id, "ocorrencia_campo_criada", "ocorrencia_campo", item.id, fazenda_id)
+    db.commit()
+    return {"ok": True, "id": item.id}
+
+
+@app.get("/api/operacional/ocorrencias")
+def listar_ocorrencias_campo(fazenda_id: int, status: str = "todas",
+        usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db)
+    q = db.query(OcorrenciaCampo).filter(OcorrenciaCampo.fazenda_id == fazenda_id)
+    if status in {"aberta", "resolvida"}: q = q.filter(OcorrenciaCampo.status == status)
+    itens = q.order_by(OcorrenciaCampo.criado_em.desc()).limit(200).all()
+    return {"itens": [{"id": x.id, "local": x.local, "categoria": x.categoria,
+        "descricao": x.descricao, "severidade": x.severidade, "responsavel": x.responsavel,
+        "status": x.status, "criado_em": x.criado_em.isoformat()} for x in itens]}
+
+
+@app.post("/api/operacional/ocorrencias/{ocorrencia_id}/resolver")
+def resolver_ocorrencia_campo(ocorrencia_id: int, fazenda_id: int,
+        usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    item = db.query(OcorrenciaCampo).filter(OcorrenciaCampo.id == ocorrencia_id,
+        OcorrenciaCampo.fazenda_id == fazenda_id).first()
+    if not item: raise HTTPException(status_code=404, detail="Ocorrência não encontrada.")
+    item.status = "resolvida"; item.encerrado_em = datetime.utcnow()
+    registrar_auditoria(db, usuario.id, "ocorrencia_campo_resolvida", "ocorrencia_campo", item.id, fazenda_id)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/pecuaria/leite/producao/sugestoes")
+def sugerir_lancamento_producao(fazenda_id: int, data_producao: str, sessao: str,
+        usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db)
+    try: dia = date.fromisoformat(data_producao)
+    except ValueError: raise HTTPException(status_code=400, detail="Data inválida.")
+    if sessao not in {"manha", "tarde", "noite", "unica"}: raise HTTPException(status_code=400, detail="Sessão inválida.")
+    animais = db.query(AnimalLeite).filter(AnimalLeite.fazenda_id == fazenda_id,
+        AnimalLeite.ativo == 1, AnimalLeite.situacao == "em_lactacao").all()
+    saida = []
+    for animal in animais:
+        anterior = db.query(ProducaoLeite).filter(ProducaoLeite.fazenda_id == fazenda_id,
+            ProducaoLeite.animal_id == animal.id, ProducaoLeite.tipo_coleta == "individual",
+            ProducaoLeite.sessao == sessao, ProducaoLeite.data_producao < dia).order_by(
+            ProducaoLeite.data_producao.desc(), ProducaoLeite.id.desc()).first()
+        atual = db.query(ProducaoLeite).filter(ProducaoLeite.fazenda_id == fazenda_id,
+            ProducaoLeite.animal_id == animal.id, ProducaoLeite.tipo_coleta == "individual",
+            ProducaoLeite.sessao == sessao, ProducaoLeite.data_producao == dia).first()
+        base = float(anterior.litros) if anterior else None
+        saida.append({"animal_id": animal.id, "numero": animal.numero, "apelido": animal.apelido,
+            "litros_sugeridos": base, "ja_registrado": atual is not None,
+            "litros_registrados": float(atual.litros) if atual else None,
+            "data_referencia": anterior.data_producao.isoformat() if anterior else None})
+    return {"itens": saida, "somente_sugestoes": True}
 
 
 @app.post("/api/pecuaria/leite/producao")
