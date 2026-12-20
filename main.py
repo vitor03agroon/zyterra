@@ -1612,6 +1612,58 @@ def obter_ficha_animal(animal_id: int, fazenda_id: int,
     }
 
 
+@app.get("/api/pecuaria/leite/cadastro/completude")
+def resumo_completude_cadastral(fazenda_id: int,
+                                usuario: Usuario = Depends(obter_usuario_atual),
+                                db: Session = Depends(get_db)):
+    """Resume a completude das fichas sem alterar dados nem o esquema do banco."""
+    validar_acesso_leite(usuario, fazenda_id, db)
+    animais = db.query(AnimalLeite).filter(
+        AnimalLeite.fazenda_id == fazenda_id,
+        AnimalLeite.ativo == 1
+    ).order_by(AnimalLeite.numero.asc()).all()
+    fichas = db.query(FichaAnimalLeite).filter(
+        FichaAnimalLeite.fazenda_id == fazenda_id
+    ).all()
+    por_animal = {f.animal_id: f for f in fichas}
+    campos = (
+        ("data_nascimento", "Data de nascimento"),
+        ("sexo", "Sexo"),
+        ("raca", "Raça"),
+        ("identificador_externo", "Identificação externa"),
+        ("origem", "Origem"),
+    )
+    pendentes = []
+    completos = 0
+    for animal in animais:
+        ficha = por_animal.get(animal.id)
+        faltantes = []
+        if not animal.data_nascimento:
+            faltantes.append("Data de nascimento")
+        for atributo, rotulo in campos[1:]:
+            if not ficha or not getattr(ficha, atributo, None):
+                faltantes.append(rotulo)
+        if faltantes:
+            pendentes.append({
+                "animal_id": animal.id,
+                "numero": animal.numero,
+                "apelido": animal.apelido,
+                "faltantes": faltantes,
+            })
+        else:
+            completos += 1
+    total = len(animais)
+    return {
+        "fazenda_id": fazenda_id,
+        "total_animais": total,
+        "fichas_completas": completos,
+        "fichas_pendentes": len(pendentes),
+        "percentual_completo": round((completos / total) * 100, 1) if total else 0.0,
+        "criterios": [rotulo for _, rotulo in campos],
+        "pendencias": pendentes,
+    }
+
+
 @app.post("/api/pecuaria/leite/animais/{animal_id}/ficha")
 def salvar_ficha_animal(animal_id: int, dados: FichaAnimalDados, fazenda_id: int,
                         usuario: Usuario = Depends(obter_usuario_atual),
