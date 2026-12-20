@@ -848,14 +848,27 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
         AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1).scalar() or 0
     registros_producao = db.query(func.count(ProducaoLeite.id)).filter(
         ProducaoLeite.fazenda_id.in_(fazenda_ids)).scalar() or 0
-    producao_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+    # Indicadores individuais e coletivos permanecem separados para evitar
+    # consolidar volumes que podem representar a mesma produção.
+    producao_hoje_individual = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
         ProducaoLeite.fazenda_id.in_(fazenda_ids),
-        ProducaoLeite.data_producao == hoje).scalar() or 0
+        ProducaoLeite.data_producao == hoje,
+        ProducaoLeite.tipo_coleta == "individual").scalar() or 0
+    producao_hoje_coletiva = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids),
+        ProducaoLeite.data_producao == hoje,
+        ProducaoLeite.tipo_coleta == "lote").scalar() or 0
     inicio_mes = hoje.replace(day=1)
-    producao_mes = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+    producao_mes_individual = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
         ProducaoLeite.fazenda_id.in_(fazenda_ids),
         ProducaoLeite.data_producao >= inicio_mes,
-        ProducaoLeite.data_producao <= hoje).scalar() or 0
+        ProducaoLeite.data_producao <= hoje,
+        ProducaoLeite.tipo_coleta == "individual").scalar() or 0
+    producao_mes_coletiva = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id.in_(fazenda_ids),
+        ProducaoLeite.data_producao >= inicio_mes,
+        ProducaoLeite.data_producao <= hoje,
+        ProducaoLeite.tipo_coleta == "lote").scalar() or 0
     receitas_mes = db.query(func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor), 0)).filter(
         MovimentacaoFinanceiraLeite.fazenda_id.in_(fazenda_ids),
         MovimentacaoFinanceiraLeite.tipo == "receita",
@@ -906,7 +919,11 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     return {"ok": True, "total_animais": int(total_animais),
             "em_lactacao": int(em_lactacao), "secas_apartadas": int(secas_apartadas),
             "registros_producao": int(registros_producao),
-            "producao_hoje": float(producao_hoje), "producao_mes": float(producao_mes),
+            "producao_hoje": float(producao_hoje_individual), "producao_mes": float(producao_mes_individual),
+            "producao_hoje_individual": float(producao_hoje_individual),
+            "producao_hoje_coletiva": float(producao_hoje_coletiva),
+            "producao_mes_individual": float(producao_mes_individual),
+            "producao_mes_coletiva": float(producao_mes_coletiva),
             "receitas_realizadas_mes": float(receitas_mes),
             "despesas_realizadas_mes": float(despesas_mes),
             "saldo_realizado_mes": float(receitas_mes - despesas_mes),
@@ -1163,14 +1180,23 @@ def resumo_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual
                                             AnimalLeite.ativo == 1).all()
     total_lactacao = sum(1 for a in animais if a.situacao == "em_lactacao")
     total_secas = sum(1 for a in animais if a.situacao == "seca_apartada")
-    producao_hoje = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
-        ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje).scalar()
+    producao_hoje_individual = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje,
+        ProducaoLeite.tipo_coleta == "individual").scalar() or 0
+    producao_hoje_coletiva = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+        ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje,
+        ProducaoLeite.tipo_coleta == "lote").scalar() or 0
     dias = []
     for i in range(6, -1, -1):
         dia = hoje - timedelta(days=i)
-        litros = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
-            ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == dia).scalar()
-        dias.append({"data": dia.isoformat(), "litros": float(litros or 0)})
+        individual = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+            ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == dia,
+            ProducaoLeite.tipo_coleta == "individual").scalar() or 0
+        coletiva = db.query(func.coalesce(func.sum(ProducaoLeite.litros), 0)).filter(
+            ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == dia,
+            ProducaoLeite.tipo_coleta == "lote").scalar() or 0
+        dias.append({"data": dia.isoformat(), "litros": float(individual),
+                     "litros_individual": float(individual), "litros_coletiva": float(coletiva)})
     individuais = db.query(ProducaoLeite.animal_id, func.sum(ProducaoLeite.litros)).filter(
         ProducaoLeite.fazenda_id == fazenda_id, ProducaoLeite.data_producao == hoje,
         ProducaoLeite.animal_id.isnot(None)).group_by(ProducaoLeite.animal_id).all()
@@ -1181,7 +1207,9 @@ def resumo_leite(fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual
                       "situacao": a.situacao, "litros_hoje": mapa.get(a.id, 0),
                       "idade_dias": (hoje - a.data_nascimento).days if a.data_nascimento else None})
     return {"ok": True, "total_animais": len(animais), "em_lactacao": total_lactacao,
-            "secas_apartadas": total_secas, "producao_hoje": float(producao_hoje or 0),
+            "secas_apartadas": total_secas, "producao_hoje": float(producao_hoje_individual),
+            "producao_hoje_individual": float(producao_hoje_individual),
+            "producao_hoje_coletiva": float(producao_hoje_coletiva),
             "serie_7_dias": dias, "animais": lista}
 
 
