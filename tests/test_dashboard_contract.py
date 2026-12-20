@@ -58,3 +58,14 @@ class HerdCompletenessContractTests(unittest.TestCase):
     def test_dashboard_version_is_1_2_0(self):
         dashboard = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("VERSÃO 1.2.0", dashboard)
+
+
+class OperationalIntelligenceContractTests(unittest.TestCase):
+    def test_operational_module_is_routed_and_linked(self):
+        source = (ROOT / "main.py").read_text(encoding="utf-8")
+        page = (ROOT / "static" / "inteligencia_operacional.html").read_text(encoding="utf-8")
+        self.assertIn('@app.get("/inteligencia-operacional"', source)
+        for tool in ("Eficiência alimentar", "Rotação de pastagens", "Manutenção", "Equipe", "Contratos"):
+            self.assertIn(tool, page)
+        self.assertIn("não gravam dados no banco", page)
+
