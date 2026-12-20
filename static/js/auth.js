@@ -1,5 +1,16 @@
 const API_BASE = "";
 
+async function lerRespostaJson(resposta, mensagemPadrao) {
+    const texto = await resposta.text();
+    let dados = {};
+    if (texto) { try { dados = JSON.parse(texto); } catch (_) { dados = {}; } }
+    if (!resposta.ok) {
+        const detalhe = typeof dados.detail === "string" ? dados.detail : mensagemPadrao;
+        throw new Error(detalhe || mensagemPadrao);
+    }
+    return dados;
+}
+
 
 /* =========================
    TOKEN
@@ -38,7 +49,7 @@ async function login(email, senha) {
         }
     );
 
-    const dados = await resposta.json();
+    const dados = await lerRespostaJson(resposta, "Não foi possível concluir a solicitação.");
 
     if (!resposta.ok) {
         throw new Error(

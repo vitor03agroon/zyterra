@@ -4,9 +4,8 @@
   const publicPages = ["/", "/cadastro"];
   if (publicPages.includes(path) || path === "/painel") return;
 
-  document.querySelectorAll(
-    ".zy-global-nav, .sidebar, .sidebar-inner, #sidebar, .sidebar-placeholder, .topnav"
-  ).forEach(el => el.remove());
+  // Preserva a navegação original de cada módulo.
+  // O link de retorno é inserido sem remover menus existentes.
 
   const main = document.querySelector(".main, main, .container") || document.body;
   if (document.querySelector("[data-zy-back]")) return;
