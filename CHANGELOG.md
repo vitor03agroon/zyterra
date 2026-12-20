@@ -3,7 +3,7 @@
 ## 1.3.1 — Organização da Inteligência Operacional
 
 - Substituída a navegação por abas por uma página inicial com cartões de acesso a cada área.
-- Cada ferramenta abre em uma tela dedicada, com retorno para a visão geral.
+- Criadas cinco páginas independentes, cada uma com seu próprio título, formulário e cálculo, além de retorno para a visão geral.
 - Corrigida a leitura de números com vírgula decimal nos cálculos.
 - Atualizada a versão exibida no Dashboard.
 
