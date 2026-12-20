@@ -28,7 +28,7 @@ jobs:
 
           for html in Path("static").glob("*.html"):
               source = html.read_text(encoding="utf-8")
-              for index, match in enumerate(re.finditer(r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script\\s*>", source, re.I | re.S)):
+              for index, match in enumerate(re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script\s*>", source, re.I | re.S)):
                   code = match.group(1).strip()
                   if not code:
                       continue
@@ -37,6 +37,6 @@ jobs:
                       file.flush()
                       result = subprocess.run(["node", "--check", file.name], capture_output=True, text=True)
                       if result.returncode:
-                          raise SystemExit(f"Erro em {html}, script {index + 1}:\\n{result.stderr}")
+                          raise SystemExit(f"Erro em {html}, script {index + 1}:\n{result.stderr}")
           print("Sintaxe JavaScript validada.")
           PY
