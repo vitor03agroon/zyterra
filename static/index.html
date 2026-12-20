@@ -61,7 +61,7 @@
       </a>
       <a class="nav-link" href="/simulador"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 4h3v3"/></svg>Simulador</a>
     </nav>
-    <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL<br><span class="app-version">VERSÃO 1.0.0</span></div>
+    <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL<br><span class="app-version">VERSÃO 1.0.1</span></div>
   </aside>
 
   <div class="workspace">
@@ -93,8 +93,8 @@
 
       <section class="quick-grid" aria-label="Indicadores gerais">
         <article class="metric">
-          <div class="metric-head"><span class="metric-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span>Registros de análises</div>
-          <div class="metric-value" id="analysisCount">—</div><div class="metric-note" id="analysisNote">Aguardando integração dos registros de Análises</div>
+          <div class="metric-head"><span class="metric-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span>Registros de produção</div>
+          <div class="metric-value" id="analysisCount">—</div><div class="metric-note" id="analysisNote">Lançamentos de produção cadastrados</div>
         </article>
         <article class="metric">
           <div class="metric-head"><span class="metric-icon green"><svg viewBox="0 0 24 24"><path d="M5 9 3 6l4 1 2-3h6l2 3 4-1-2 5v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg></span>Rebanho acompanhado</div>
@@ -265,13 +265,8 @@
       document.getElementById("productionStatus").textContent=Number(data.registros_producao||0).toLocaleString("pt-BR");
       document.getElementById("lactatingStatus").textContent=Number(data.em_lactacao||0).toLocaleString("pt-BR");
       document.getElementById("alertsStatus").textContent=data.alertas_disponiveis?"Há alertas calculados":"Em evolução";
-      if(data.analises_integradas){
-        document.getElementById("analysisCount").textContent=Number(data.registros_analises||0).toLocaleString("pt-BR");
-        document.getElementById("analysisNote").textContent="Registros salvos no módulo Análises";
-      }else{
-        document.getElementById("analysisCount").textContent="—";
-        document.getElementById("analysisNote").textContent="O módulo ainda não salva análises no banco de dados";
-      }
+      document.getElementById("analysisCount").textContent=Number(data.registros_producao||0).toLocaleString("pt-BR");
+      document.getElementById("analysisNote").textContent="Lançamentos de produção cadastrados";
       operationSeries=data.serie_individual_30_dias||data.serie_30_dias||data.serie_7_dias||[];
       renderOperationCharts(7);
        if(calendarFarmId)loadDashboardRanking();
@@ -369,8 +364,9 @@ let operationSeries=[],operationDays=7;
     if(event.key!=="Enter")return;
     const term=this.value.trim().toLocaleLowerCase("pt-BR");
     if(!term)return;
-    if(term.includes("pec")||term.includes("animal")||term.includes("leite"))window.location.href="/pecuaria";
-    else if(term.includes("an")||term.includes("solo"))window.location.href="/analises";
+    if(term.includes("pec")||term.includes("animal")||term.includes("leite")||term.includes("rebanho"))window.location.href="/pecuaria";
+    else if(term.includes("finance")||term.includes("receita")||term.includes("despesa")||term.includes("analise financeira"))window.location.href="/analises";
+    else if(term.includes("simulador"))window.location.href="/simulador";
   });
 </script>
 </body>
