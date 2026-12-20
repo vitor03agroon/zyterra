@@ -1680,6 +1680,63 @@ def criar_movimentacao_financeira(dados: MovimentacaoFinanceiraDados,
     return {"ok": True, "id": item.id, "mensagem": "Lançamento financeiro registrado."}
 
 
+@app.put("/api/financeiro/leite/movimentacoes/{movimentacao_id}")
+def atualizar_movimentacao_financeira(movimentacao_id: int, dados: MovimentacaoFinanceiraDados,
+                                      fazenda_id: int,
+                                      usuario: Usuario = Depends(obter_usuario_atual),
+                                      db: Session = Depends(get_db)):
+    from datetime import date
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    item = db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.id == movimentacao_id,
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Lançamento não encontrado nesta propriedade.")
+    tipo, status = dados.tipo.strip().lower(), dados.status.strip().lower()
+    categoria, descricao = dados.categoria.strip(), dados.descricao.strip()
+    if tipo not in {"receita", "despesa"}:
+        raise HTTPException(status_code=400, detail="Tipo deve ser receita ou despesa.")
+    if status not in {"realizado", "previsto", "pendente"}:
+        raise HTTPException(status_code=400, detail="Status financeiro inválido.")
+    if not categoria or len(categoria) > 80 or not descricao or len(descricao) > 240:
+        raise HTTPException(status_code=400, detail="Informe categoria e descrição válidas.")
+    if not (0 < dados.valor <= 1000000000):
+        raise HTTPException(status_code=400, detail="Informe um valor positivo válido.")
+    try:
+        data_movimento = date.fromisoformat(dados.data_movimento)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Data do lançamento inválida.")
+    item.tipo, item.status = tipo, status
+    item.categoria, item.descricao = categoria, descricao
+    item.valor, item.data_movimento = round(dados.valor, 2), data_movimento
+    item.contraparte = (dados.contraparte or "").strip() or None
+    registrar_auditoria(db, usuario.id, "movimentacao_financeira_atualizada",
+        "movimentacao_financeira_leite", item.id, fazenda_id,
+        f"{tipo}: {descricao}; valor: {item.valor:.2f}; status: {status}")
+    db.commit()
+    return {"ok": True, "id": item.id, "mensagem": "Lançamento financeiro atualizado."}
+
+
+@app.delete("/api/financeiro/leite/movimentacoes/{movimentacao_id}")
+def excluir_movimentacao_financeira(movimentacao_id: int, fazenda_id: int,
+                                    usuario: Usuario = Depends(obter_usuario_atual),
+                                    db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    item = db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.id == movimentacao_id,
+        MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Lançamento não encontrado nesta propriedade.")
+    registrar_auditoria(db, usuario.id, "movimentacao_financeira_excluida",
+        "movimentacao_financeira_leite", item.id, fazenda_id,
+        f"{item.tipo}: {item.descricao}; valor: {item.valor:.2f}; status: {item.status}")
+    db.delete(item)
+    db.commit()
+    return {"ok": True, "mensagem": "Lançamento financeiro excluído."}
+
+
 @app.get("/api/financeiro/leite/analise")
 def analise_financeira_leite(fazenda_id: int, inicio: Optional[str] = None,
                              fim: Optional[str] = None,
