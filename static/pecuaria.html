@@ -53,6 +53,19 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
   <article class="panel"><div class="stat-label">Secas / apartadas</div><div class="stat-value" id="dry">0</div></article>
   <article class="panel"><div class="stat-label">Produção individual hoje</div><div class="stat-value"><span id="todayLiters">0</span> <small style="font-size:13px">L</small></div><div class="stat-label" style="margin-top:7px">Produção coletiva: <strong id="collectiveTodayLiters">0 L</strong></div></article>
  </section>
+ <section class="panel" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+   <div><h2 style="margin-bottom:5px">Completude cadastral do rebanho</h2><p class="sub">Acompanhe os dados essenciais que ainda faltam nas fichas individuais.</p></div>
+   <strong id="completenessPercent" style="font-size:25px;color:#163b63">0%</strong>
+  </div>
+  <div style="height:9px;background:#e8eef2;border-radius:20px;overflow:hidden;margin:12px 0"><div id="completenessBar" style="height:100%;width:0;background:#168451;border-radius:20px"></div></div>
+  <div class="stats" style="margin:0 0 12px">
+   <article><div class="stat-label">Fichas completas</div><div class="stat-value" id="completeCount">0</div></article>
+   <article><div class="stat-label">Com pendências</div><div class="stat-value" id="pendingCount">0</div></article>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>Animal</th><th>Dados pendentes</th><th>Ação</th></tr></thead><tbody id="completenessRows"><tr><td colspan="3">Carregando diagnóstico cadastral...</td></tr></tbody></table></div>
+  <p class="sub" style="margin-top:10px">Critérios: nascimento, sexo, raça, identificação externa e origem. O indicador mede preenchimento cadastral, não qualidade genética ou sanitária.</p>
+ </section>
  <section class="layout">
   <article class="panel">
    <h2>Produção por período</h2>
@@ -164,6 +177,7 @@ async function load(){
  $("lactating").textContent=data.em_lactacao;
  $("dry").textContent=data.secas_apartadas;
  $("todayLiters").textContent=Number(data.producao_hoje_individual??data.producao_hoje??0).toLocaleString("pt-BR",{maximumFractionDigits:1}); $("collectiveTodayLiters").textContent=Number(data.producao_hoje_coletiva||0).toLocaleString("pt-BR",{maximumFractionDigits:1});
+ await loadCompleteness(data.animais);
  const previousChartAnimal=$("chartAnimal").value,previousProductionAnimal=$("animalSelect").value;
  $("animalFichaRows").innerHTML=data.animais.map(a=>'<tr><td>'+a.numero+'</td><td>'+esc(a.apelido||("Animal "+a.numero))+'</td><td>'+esc(statusLabel(a.situacao))+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+a.id+','+a.numero+')">✎ Editar</button></td></tr>').join("")||'<tr><td colspan="4">Nenhum animal cadastrado.</td></tr>';
  const options=data.animais.map(a=>'<option value="'+a.id+'">Nº '+a.numero+(a.apelido?' — '+esc(a.apelido):'')+'</option>').join("");
@@ -173,6 +187,18 @@ async function load(){
  if(!$("chartStart").value||!$("chartEnd").value){const n=new Date();$("chartStart").value=localDate(new Date(n.getFullYear(),n.getMonth(),1));$("chartEnd").value=localDate(n);}
  $("chartAnimalField").classList.toggle("hidden",$("chartType").value!=="individual");
  await Promise.all([loadChart(),loadRanking()]);
+}
+async function loadCompleteness(animais){
+ const data=await api("/api/pecuaria/leite/cadastro/completude?fazenda_id="+farmId);
+ $("completenessPercent").textContent=Number(data.percentual_completo||0).toLocaleString("pt-BR")+"%";
+ $("completenessBar").style.width=Math.max(0,Math.min(100,Number(data.percentual_completo||0)))+"%";
+ $("completeCount").textContent=data.fichas_completas||0;
+ $("pendingCount").textContent=data.fichas_pendentes||0;
+ const names=new Map((animais||[]).map(a=>[a.id,a]));
+ $("completenessRows").innerHTML=(data.pendencias||[]).length?data.pendencias.map(item=>{
+  const a=names.get(item.animal_id)||{};
+  return '<tr><td>Nº '+item.numero+(item.apelido?' — '+esc(item.apelido):'')+'</td><td>'+item.faltantes.map(esc).join(", ")+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+item.animal_id+','+item.numero+')">Completar ficha</button></td></tr>';
+ }).join(""):'<tr><td colspan="3">Todas as fichas possuem os dados essenciais preenchidos.</td></tr>';
 }
 async function loadChart(){
  try{
