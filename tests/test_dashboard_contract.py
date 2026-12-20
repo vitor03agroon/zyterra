@@ -25,3 +25,12 @@ class DashboardContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProductionCalendarContractTests(unittest.TestCase):
+    def test_calendar_keeps_individual_and_collective_separate(self):
+        page = (ROOT / "static" / "pecuaria.html").read_text(encoding="utf-8")
+        self.assertIn('"Não consolidado"', page)
+        self.assertIn('totals.individual', page)
+        self.assertIn('totals.coletiva', page)
+        self.assertNotIn('const total=Object.values(map).reduce((a,b)=>a+b,0)', page)
