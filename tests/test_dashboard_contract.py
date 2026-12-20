@@ -20,7 +20,7 @@ class DashboardContractTests(unittest.TestCase):
         self.assertIn('term.includes("simulador")', DASHBOARD)
 
     def test_dashboard_version_was_updated(self):
-        self.assertIn("VERSÃO 1.0.1", DASHBOARD)
+        self.assertIn("VERSÃO 1.1.0", DASHBOARD)
 
 
 if __name__ == "__main__":
