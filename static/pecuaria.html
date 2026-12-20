@@ -221,9 +221,9 @@ async function loadCalendarDay(){
   const ind=Number(individual.total_litros||0),col=Number(collective.total_litros||0);
   $("calendarDayIndividual").textContent=ind.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
   $("calendarDayCollective").textContent=col.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
-  $("calendarDayTotal").textContent=(ind+col).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L";
+  $("calendarDayTotal").textContent="Não consolidado";
   $("calendarDayEntries").textContent=String(Number(individual.quantidade_registros||0)+Number(collective.quantidade_registros||0));
-  $("calendarDayNote").textContent="Individual: soma dos registros por animal. Coletiva: volume lançado por lote. Os volumes permanecem separados e não são rateados.";
+  $("calendarDayNote").textContent="Individual: "+ind.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L; coletiva: "+col.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L. Valores separados, sem soma ou rateio.";
  }catch(e){$("calendarDayNote").textContent="Não foi possível consultar esse dia: "+e.message;}
 }
 async function loadCalendarMonth(){
@@ -239,19 +239,19 @@ async function loadCalendarMonth(){
    fetchCalendarSeries(start,end,"coletiva")
   ]);
   const map={};
-  (individual.serie||[]).forEach(x=>{map[x.data]=(map[x.data]||0)+Number(x.litros||0);});
-  (collective.serie||[]).forEach(x=>{map[x.data]=(map[x.data]||0)+Number(x.litros||0);});
+  (individual.serie||[]).forEach(x=>{map[x.data]=map[x.data]||{individual:0,coletiva:0};map[x.data].individual=Number(x.litros||0);});
+  (collective.serie||[]).forEach(x=>{map[x.data]=map[x.data]||{individual:0,coletiva:0};map[x.data].coletiva=Number(x.litros||0);});
   for(let i=0;i<first.getDay();i++)$("productionMonthGrid").insertAdjacentHTML("beforeend",'<div></div>');
   for(let day=1;day<=last.getDate();day++){
    const date=new Date(y,m,day),key=[y,String(m+1).padStart(2,"0"),String(day).padStart(2,"0")].join("-");
-   const liters=map[key]||0,selected=$("calendarDay").value===key;
-   const cell=document.createElement("button");cell.type="button";cell.className="calendar-day "+(liters>0?"":"no-data")+(selected?" selected":"");
-   cell.innerHTML='<span class="day-number">'+day+'</span><span class="day-liters">'+(liters>0?liters.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L":"—")+'</span>';
+   const values=map[key]||{individual:0,coletiva:0},hasData=values.individual>0||values.coletiva>0,selected=$("calendarDay").value===key;
+   const cell=document.createElement("button");cell.type="button";cell.className="calendar-day "+(hasData?"":"no-data")+(selected?" selected":"");
+   cell.innerHTML='<span class="day-number">'+day+'</span><span class="day-liters">'+("I "+values.individual.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L · C "+values.coletiva.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L")+'</span>';
    cell.addEventListener("click",()=>{$("calendarDay").value=key;setCalendarView("daily");loadCalendarDay();});
    $("productionMonthGrid").appendChild(cell);
   }
-  const total=Object.values(map).reduce((a,b)=>a+b,0);
-  $("calendarMonthNote").textContent=total.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L no mês. Dias sem registro aparecem com traço. Selecione um dia para consultar o detalhamento.";
+  const totals=Object.values(map).reduce((a,b)=>({individual:a.individual+b.individual,coletiva:a.coletiva+b.coletiva}),{individual:0,coletiva:0});
+  $("calendarMonthNote").textContent="Individual: "+totals.individual.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L; coletiva: "+totals.coletiva.toLocaleString("pt-BR",{maximumFractionDigits:1})+" L. Valores separados, não consolidados. Selecione um dia para consultar.";
  }catch(e){$("calendarMonthNote").textContent="Não foi possível carregar o mês: "+e.message;}
 }
 function drawChart(items){
