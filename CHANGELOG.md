@@ -14,3 +14,8 @@
 - Alterações de autenticação/JWT.
 - Remoção do arquivo SQLite legado.
 - Mudanças de plano, backup ou infraestrutura no Render.
+
+## 1.1.0 — Integridade do calendário de produção
+
+- Calendário diário e mensal mantêm os volumes individuais e coletivos separados.
+- Removida a apresentação de total consolidado que poderia sugerir soma de volumes não conciliados.
