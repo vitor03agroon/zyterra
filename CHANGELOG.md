@@ -1,5 +1,13 @@
 # Histórico de versões — ZyTerra
 
+## 1.2.0 — Completude cadastral do rebanho
+
+- Adicionado diagnóstico por propriedade para identificar fichas de animais com dados essenciais pendentes.
+- Exibidos percentual de completude, quantidade de fichas completas e pendentes, e campos faltantes por animal.
+- Incluído acesso direto à edição da ficha a partir da lista de pendências.
+- Implementação somente de leitura no novo resumo: sem migração, alteração ou preenchimento automático de dados existentes.
+
+
 ## 1.0.1 — Estabilização do Dashboard
 
 - Corrigido o indicador principal do Dashboard para exibir a quantidade de registros de produção, usando o campo já fornecido pela API.
