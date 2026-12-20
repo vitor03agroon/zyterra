@@ -839,8 +839,22 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     ).filter(VinculoFazenda.usuario_id == usuario.id,
              VinculoFazenda.ativo == 1, Fazenda.status == "ativa").all()]
     if not fazenda_ids:
-        return {"ok": True, "total_animais": 0, "registros_producao": 0,
-                "producao_hoje": 0, "serie_7_dias": [],
+        # Mantém o mesmo contrato de resposta do dashboard quando o usuário
+        # ainda não possui uma propriedade ativa vinculada.
+        return {"ok": True, "total_animais": 0, "em_lactacao": 0,
+                "secas_apartadas": 0, "registros_producao": 0,
+                "producao_hoje": 0.0, "producao_mes": 0.0,
+                "producao_hoje_individual": 0.0,
+                "producao_hoje_coletiva": 0.0,
+                "producao_mes_individual": 0.0,
+                "producao_mes_coletiva": 0.0,
+                "receitas_realizadas_mes": 0.0,
+                "despesas_realizadas_mes": 0.0,
+                "saldo_realizado_mes": 0.0,
+                "alertas_disponiveis": False,
+                "serie_7_dias": [], "serie_30_dias": [],
+                "serie_individual_30_dias": [],
+                "serie_coletiva_30_dias": [],
                 "registros_analises": None, "analises_integradas": False}
     from zoneinfo import ZoneInfo
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
