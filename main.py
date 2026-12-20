@@ -1683,12 +1683,22 @@ def listar_movimentacoes_financeiras(fazenda_id: int, inicio: Optional[str] = No
     query = db.query(MovimentacaoFinanceiraLeite).filter(
         MovimentacaoFinanceiraLeite.fazenda_id == fazenda_id)
     try:
-        if inicio:
-            query = query.filter(MovimentacaoFinanceiraLeite.data_movimento >= date.fromisoformat(inicio))
-        if fim:
-            query = query.filter(MovimentacaoFinanceiraLeite.data_movimento <= date.fromisoformat(fim))
+        data_inicio = date.fromisoformat(inicio) if inicio else None
+        data_fim = date.fromisoformat(fim) if fim else None
     except ValueError:
         raise HTTPException(status_code=400, detail="Período informado inválido.")
+
+    if data_inicio and data_fim:
+        if data_fim < data_inicio:
+            raise HTTPException(status_code=400, detail="A data final não pode ser anterior à data inicial.")
+        if (data_fim - data_inicio).days > 731:
+            raise HTTPException(status_code=400, detail="O período máximo para consulta é de 731 dias.")
+
+    if data_inicio:
+        query = query.filter(MovimentacaoFinanceiraLeite.data_movimento >= data_inicio)
+    if data_fim:
+        query = query.filter(MovimentacaoFinanceiraLeite.data_movimento <= data_fim)
+
     registros = query.order_by(MovimentacaoFinanceiraLeite.data_movimento.desc(),
                                MovimentacaoFinanceiraLeite.id.desc()).limit(500).all()
     return {"movimentacoes": [{
