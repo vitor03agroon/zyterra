@@ -162,12 +162,16 @@ document.getElementById("importForm").addEventListener("submit",async e=>{
   const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail));
   importacaoAtual=data.importacao_id;
   box.replaceChildren();
-  const info=document.createElement("p");info.textContent="Arquivo: "+data.arquivo+" | Módulo sugerido: "+data.modulo_sugerido+" | Linhas encontradas: "+data.total_linhas;box.append(info);
-  const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;max-height:260px;overflow:auto;background:#f8fafc;padding:12px;border-radius:8px";pre.textContent=JSON.stringify(data.amostra.length?data.amostra:data.texto_extraido,null,2);box.append(pre);
-  const note=document.createElement("p");note.textContent="Confira a prévia. A confirmação grava os registros no módulo sugerido; se houver erro em qualquer linha, toda a operação será cancelada.";box.append(note);
+  const info=document.createElement("p");info.textContent="Arquivo: "+data.arquivo+" | Módulo principal: "+data.modulo_sugerido+" | Linhas encontradas: "+data.total_linhas+" | Importador: "+(data.versao_importador||"—");box.append(info);
+  const resumo=document.createElement("div");resumo.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0";
+  Object.entries(data.modulos_detectados||{}).forEach(([modulo,total])=>{const tag=document.createElement("span");tag.style.cssText="background:#eaf1f7;color:#163b63;border:1px solid #cbd8e5;border-radius:7px;padding:7px 10px;font-size:13px;font-weight:700";tag.textContent=modulo+": "+total+" linha(s)";resumo.append(tag);});
+  box.append(resumo);
+  (data.avisos||[]).forEach(aviso=>{const warning=document.createElement("p");warning.style.cssText="background:#fff7e6;border-left:3px solid #d69e36;padding:10px;color:#694b12";warning.textContent=aviso;box.append(warning);});
+  const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;max-height:320px;overflow:auto;background:#f8fafc;padding:12px;border-radius:8px";pre.textContent=JSON.stringify(data.amostra.length?data.amostra:data.texto_extraido,null,2);box.append(pre);
+  const note=document.createElement("p");note.textContent="A prévia separa as linhas por módulo. A confirmação só é liberada quando todas as linhas têm classificação segura; qualquer erro cancela a transação inteira.";box.append(note);
   const confirm=document.createElement("button");confirm.type="button";confirm.textContent="Confirmar e importar";confirm.addEventListener("click",async()=>{
    confirm.disabled=true;note.textContent="Gravando registros...";
-   try{const r=await api("/api/admin/importacoes/arquivo/"+importacaoAtual+"/confirmar",{method:"POST"});note.textContent="Importação concluída: "+r.registros_importados+" registros em "+r.modulo+".";}
+   try{const r=await api("/api/admin/importacoes/arquivo/"+importacaoAtual+"/confirmar",{method:"POST"});note.textContent="Importação concluída: "+r.registros_importados+" registros. Módulos: "+((r.modulos_importados||[r.modulo]).join(", "))+".";}
    catch(err){const detalhe=err&&err.message!==undefined?err.message:err;note.textContent="Importação não realizada: "+(typeof detalhe==="string"?detalhe:JSON.stringify(detalhe,null,2));confirm.disabled=false;}
   });box.append(confirm);
  }catch(err){box.textContent="Não foi possível gerar a prévia: "+err.message;}
