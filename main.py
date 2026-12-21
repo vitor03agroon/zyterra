@@ -575,6 +575,172 @@ def exigir_vinculo_fazenda(usuario, fazenda_id, db, papeis=None):
 
 
 
+
+# ============================================================
+# CENTRAL DE IMPORTAÇÃO INTELIGENTE — arquivos e pré-validação
+# ============================================================
+import csv
+import io
+import re
+import uuid
+from datetime import date
+from fastapi import UploadFile, File, Form
+
+def _normalizar_cabecalho(valor):
+    texto = unicodedata.normalize("NFKD", str(valor or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", texto).strip("_")
+
+def _extrair_arquivo_importacao(nome, conteudo):
+    ext = Path(nome).suffix.lower()
+    if len(conteudo) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Arquivo acima do limite de 12 MB.")
+    if ext == ".csv":
+        texto = conteudo.decode("utf-8-sig", errors="replace")
+        try:
+            dialect = csv.Sniffer().sniff(texto[:4096], delimiters=",;\\t")
+        except csv.Error:
+            dialect = csv.excel
+        linhas = list(csv.DictReader(io.StringIO(texto), dialect=dialect))
+        return texto[:100000], linhas
+    if ext in (".xlsx", ".xlsm"):
+        import pandas as pd
+        quadro = pd.read_excel(io.BytesIO(conteudo), dtype=object).fillna("")
+        linhas = quadro.to_dict(orient="records")
+        return quadro.to_string(index=False)[:100000], linhas
+    if ext == ".docx":
+        from docx import Document
+        doc = Document(io.BytesIO(conteudo))
+        partes = [p.text for p in doc.paragraphs if p.text.strip()]
+        linhas = []
+        for tabela in doc.tables:
+            if len(tabela.rows) > 1:
+                cab = [c.text.strip() for c in tabela.rows[0].cells]
+                for row in tabela.rows[1:]:
+                    linhas.append({cab[i]: row.cells[i].text.strip() for i in range(min(len(cab), len(row.cells)))})
+        return "\\n".join(partes + [" | ".join(map(str, x.values())) for x in linhas])[:100000], linhas
+    if ext == ".pdf":
+        from pypdf import PdfReader
+        pdf = PdfReader(io.BytesIO(conteudo))
+        texto = "\\n".join(p.extract_text() or "" for p in pdf.pages)
+        if not texto.strip():
+            raise HTTPException(status_code=422, detail="PDF sem texto selecionável. Converta para PDF pesquisável ou envie planilha.")
+        return texto[:100000], []
+    if ext == ".txt":
+        texto = conteudo.decode("utf-8-sig", errors="replace")
+        return texto[:100000], []
+    raise HTTPException(status_code=415, detail="Formato não suportado. Envie PDF, DOCX, XLSX, CSV ou TXT.")
+
+def _classificar_importacao(texto, linhas):
+    amostra = " ".join([texto[:12000]] + [str(k) for row in linhas[:5] for k in row.keys()]).lower()
+    termos = {
+        "financeiro": ("financeiro", "despesa", "receita", "valor", "pagamento", "fornecedor", "data_movimento"),
+        "estoque": ("estoque", "saldo", "quantidade", "unidade", "produto", "insumo", "item"),
+        "pastagens": ("piquete", "pastagem", "forrageira", "area_ha", "hectare"),
+        "equipamentos": ("equipamento", "maquina", "trator", "horimetro", "patrimonio"),
+        "contratos": ("contrato", "contraparte", "vigencia", "fornecedor", "comprador"),
+        "rebanho": ("animal", "brinco", "matricula", "raca", "lote", "peso"),
+        "producao": ("producao", "litros", "leite", "ordenha", "sessao"),
+    }
+    pontuacao = {mod: sum(1 for termo in palavras if termo in amostra) for mod, palavras in termos.items()}
+    melhor = max(pontuacao, key=pontuacao.get)
+    return melhor if pontuacao[melhor] else "revisao"
+
+def _numero_importacao(valor):
+    if isinstance(valor, (int, float)): return float(valor)
+    s = str(valor or "").strip().replace("R$", "").replace(" ", "")
+    if "," in s: s = s.replace(".", "").replace(",", ".")
+    return float(s)
+
+def _data_importacao(valor):
+    if isinstance(valor, datetime): return valor.date()
+    if isinstance(valor, date): return valor
+    s = str(valor or "").strip()
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y"):
+        try: return datetime.strptime(s[:10], fmt).date()
+        except ValueError: pass
+    raise ValueError("data inválida")
+
+@app.post("/api/admin/importacoes/arquivo/preview")
+async def preview_importacao_arquivo(
+    fazenda_id: int = Form(...),
+    arquivo: UploadFile = File(...),
+    usuario: Usuario = Depends(obter_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    exigir_admin_plataforma(usuario, db)
+    fazenda = db.query(Fazenda).filter(Fazenda.id == fazenda_id).first()
+    if not fazenda: raise HTTPException(status_code=404, detail="Propriedade não encontrada.")
+    nome = Path(arquivo.filename or "arquivo").name
+    conteudo = await arquivo.read()
+    texto, linhas = _extrair_arquivo_importacao(nome, conteudo)
+    modulo = _classificar_importacao(texto, linhas)
+    token = str(uuid.uuid4())
+    resumo = {"status":"pendente","arquivo":nome,"modulo_sugerido":modulo,"texto":texto,"linhas":linhas[:1000],"total_linhas":len(linhas)}
+    db.add(ImportacaoDadosTeste(fazenda_id=fazenda_id,chave="arquivo:"+token,registrado_por=usuario.id,resumo_json=json.dumps(resumo,ensure_ascii=False,default=str)))
+    registrar_auditoria(db, usuario.id, "preview_importacao", "arquivo", token, fazenda_id, json.dumps({"arquivo":nome,"modulo":modulo},ensure_ascii=False))
+    db.commit()
+    return {"importacao_id":token,"arquivo":nome,"fazenda_id":fazenda_id,"modulo_sugerido":modulo,"total_linhas":len(linhas),"amostra":linhas[:20],"texto_extraido":texto[:6000],"status":"aguardando_confirmação"}
+
+@app.post("/api/admin/importacoes/arquivo/{importacao_id}/confirmar")
+def confirmar_importacao_arquivo(
+    importacao_id: str,
+    usuario: Usuario = Depends(obter_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    exigir_admin_plataforma(usuario, db)
+    registro = db.query(ImportacaoDadosTeste).filter(ImportacaoDadosTeste.chave=="arquivo:"+importacao_id).with_for_update().first()
+    if not registro: raise HTTPException(status_code=404, detail="Prévia não encontrada.")
+    pacote = json.loads(registro.resumo_json)
+    if pacote.get("status") != "pendente": raise HTTPException(status_code=409, detail="Esta importação já foi processada.")
+    modulo = pacote["modulo_sugerido"]
+    if modulo not in ("financeiro","estoque","pastagens","equipamentos","contratos"):
+        raise HTTPException(status_code=422, detail="O arquivo foi classificado como "+modulo+". Nesta versão, confirme apenas dados estruturados de financeiro, estoque, pastagens, equipamentos ou contratos.")
+    inseridos, erros = 0, []
+    try:
+        for indice, original in enumerate(pacote.get("linhas", []), start=2):
+            row = {_normalizar_cabecalho(k): v for k,v in original.items()}
+            try:
+                if modulo == "financeiro":
+                    tipo = str(row.get("tipo","")).lower()
+                    if tipo not in ("receita","despesa","entrada","saida"): raise ValueError("tipo deve ser receita/despesa")
+                    tipo = "receita" if tipo in ("receita","entrada") else "despesa"
+                    db.add(MovimentacaoFinanceiraLeite(fazenda_id=registro.fazenda_id,tipo=tipo,categoria=str(row.get("categoria") or "Importado")[:80],descricao=str(row.get("descricao") or row.get("historico") or row.get("item") or "Lançamento importado")[:240],valor=_numero_importacao(row.get("valor")),data_movimento=_data_importacao(row.get("data") or row.get("data_movimento")),status="realizado",contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:160] or None,registrado_por=usuario.id))
+                elif modulo == "estoque":
+                    nome = str(row.get("nome") or row.get("produto") or row.get("item") or "").strip()
+                    unidade = str(row.get("unidade") or "un").strip()
+                    saldo = _numero_importacao(row.get("saldo_atual") or row.get("quantidade") or row.get("saldo"))
+                    if not nome: raise ValueError("nome/produto ausente")
+                    if db.query(ItemEstoqueRural).filter_by(fazenda_id=registro.fazenda_id,nome=nome,unidade=unidade).first(): raise ValueError("item já cadastrado; sem sobrescrita")
+                    db.add(ItemEstoqueRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:60],unidade=unidade[:30],saldo_atual=saldo,estoque_minimo=_numero_importacao(row.get("estoque_minimo") or 0)))
+                elif modulo == "pastagens":
+                    nome = str(row.get("nome") or row.get("piquete") or "").strip()
+                    if not nome: raise ValueError("nome do piquete ausente")
+                    if db.query(Piquete).filter_by(fazenda_id=registro.fazenda_id,nome=nome).first(): raise ValueError("piquete já cadastrado; sem sobrescrita")
+                    db.add(Piquete(fazenda_id=registro.fazenda_id,nome=nome[:120],area_ha=_numero_importacao(row.get("area_ha") or row.get("area")),forrageira=str(row.get("forrageira") or row.get("capim") or "Não informado")[:120]))
+                elif modulo == "equipamentos":
+                    nome = str(row.get("nome") or row.get("equipamento") or "").strip()
+                    if not nome: raise ValueError("nome do equipamento ausente")
+                    db.add(AtivoRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:50],identificacao=str(row.get("identificacao") or row.get("codigo") or "")[:100] or None,horimetro_atual=_numero_importacao(row.get("horimetro") or 0)))
+                elif modulo == "contratos":
+                    db.add(ContratoRural(fazenda_id=registro.fazenda_id,tipo=str(row.get("tipo") or "geral")[:50],contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:180],objeto=str(row.get("objeto") or row.get("descricao") or "Contrato importado"),inicio=_data_importacao(row.get("inicio") or row.get("data_inicio")),fim=_data_importacao(row.get("fim") or row.get("data_fim")),valor_referencia=_numero_importacao(row.get("valor") or 0),registrado_por=usuario.id))
+                inseridos += 1
+            except Exception as exc:
+                erros.append({"linha":indice,"erro":str(exc)})
+        if erros:
+            db.rollback()
+            raise HTTPException(status_code=422, detail={"mensagem":"Importação cancelada integralmente; corrija as linhas indicadas e envie novamente.","erros":erros[:50],"total_erros":len(erros)})
+        pacote["status"]="importado"
+        pacote["registros_importados"]=inseridos
+        registro.resumo_json=json.dumps(pacote,ensure_ascii=False,default=str)
+        registrar_auditoria(db,usuario.id,"confirmar_importacao","arquivo",importacao_id,registro.fazenda_id,json.dumps({"modulo":modulo,"registros":inseridos},ensure_ascii=False))
+        db.commit()
+        return {"status":"importado","modulo":modulo,"registros_importados":inseridos}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=500,detail="Falha ao gravar importação; nenhuma alteração foi mantida.")
+
 @app.post("/api/admin/importacoes/fazenda-ouro-prata")
 def importar_fazenda_ouro_prata_teste(
     usuario: Usuario = Depends(obter_usuario_atual),
