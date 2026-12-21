@@ -1,5 +1,11 @@
 # Histórico de versões — ZyTerra
 
+## 1.4.0 — Diário Operacional e lançamento assistido
+
+- Adiciona registro persistente de ocorrências por propriedade, com categoria, severidade, responsável e status de resolução.
+- Adiciona sugestão de lançamento individual com base no último registro da mesma sessão; exige conferência e não grava automaticamente.
+- Mantém isolamento por propriedade e permissões de escrita existentes.
+
 ## 1.3.2 — Inteligência Operacional na Área de Trabalho
 
 - Move o acesso à Inteligência Operacional para a navegação principal da Área de Trabalho.
