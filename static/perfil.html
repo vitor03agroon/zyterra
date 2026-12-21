@@ -316,6 +316,19 @@
 
         </section>
 
+    
+        <section class="card" id="adminLimpezaCard" style="display:none;border:1px solid #f0b7b7;">
+            <h3 style="color:#b42318;">Administração da plataforma — exclusão de dados</h3>
+            <p class="info">Esta ferramenta exclui todas as fazendas, os cadastros de usuários não administradores e os dados operacionais vinculados. Sua conta administrativa, e-mail e senha serão preservados.</p>
+            <div id="limpezaResumo" class="info">Carregando prévia...</div>
+            <div class="campo" style="margin-top:18px;">
+                <label for="confirmacaoLimpeza">Para liberar a exclusão, digite exatamente: <strong>EXCLUIR TODAS AS FAZENDAS E CONTAS</strong></label>
+                <input id="confirmacaoLimpeza" type="text" autocomplete="off" placeholder="Digite a frase de confirmação">
+            </div>
+            <button type="button" id="btnExecutarLimpeza" style="background:#b42318;color:white;" disabled>Excluir fazendas e contas</button>
+            <p id="limpezaMensagem" class="info" role="status"></p>
+        </section>
+
     </main>
 
 
@@ -452,6 +465,69 @@
                 }
             );
 
+
+
+        async function carregarFerramentaLimpeza() {
+            const token = obterToken();
+            if (!token) return;
+            try {
+                const resposta = await fetch("/api/admin/limpeza/preview", {
+                    headers: { "Authorization": "Bearer " + token }
+                });
+                if (resposta.status === 403 || resposta.status === 401) return;
+                if (!resposta.ok) throw new Error("Não foi possível carregar a prévia.");
+                const dados = await resposta.json();
+                document.getElementById("adminLimpezaCard").style.display = "block";
+                document.getElementById("limpezaResumo").innerHTML =
+                    "<p><strong>" + dados.fazendas + "</strong> fazendas cadastradas</p>" +
+                    "<p><strong>" + dados.contas_usuarios + "</strong> contas de usuários serão excluídas</p>" +
+                    "<p><strong>" + dados.registros_operacionais + "</strong> registros operacionais serão excluídos</p>" +
+                    "<p><strong>" + dados.contas_administradoras_preservadas + "</strong> contas administrativas preservadas</p>" +
+                    "<p>Esta operação é definitiva e não poderá ser desfeita.</p>";
+                document.getElementById("confirmacaoLimpeza").dataset.frase = dados.frase_confirmacao;
+            } catch (erro) {
+                document.getElementById("limpezaResumo").textContent = erro.message;
+            }
+        }
+
+        document.getElementById("confirmacaoLimpeza").addEventListener("input", function() {
+            this.value = this.value.toUpperCase();
+            document.getElementById("btnExecutarLimpeza").disabled =
+                this.value !== (this.dataset.frase || "EXCLUIR TODAS AS FAZENDAS E CONTAS");
+        });
+
+        document.getElementById("btnExecutarLimpeza").addEventListener("click", async function() {
+            const frase = document.getElementById("confirmacaoLimpeza").value;
+            if (frase !== "EXCLUIR TODAS AS FAZENDAS E CONTAS") return;
+            if (!window.confirm("Confirma a exclusão definitiva de todas as fazendas, contas de usuários e dados operacionais? Sua conta administrativa será mantida.")) return;
+            this.disabled = true;
+            const mensagem = document.getElementById("limpezaMensagem");
+            mensagem.style.color = "#667085";
+            mensagem.textContent = "Executando exclusão...";
+            try {
+                const resposta = await fetch("/api/admin/limpeza/executar", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer " + obterToken()
+                    },
+                    body: JSON.stringify({ confirmacao: frase })
+                });
+                const dados = await resposta.json();
+                if (!resposta.ok) throw new Error(dados.detail || "Falha ao executar a exclusão.");
+                mensagem.style.color = "#027a48";
+                mensagem.textContent = dados.mensagem + " Fazendas: " + dados.fazendas_excluidas +
+                    "; contas: " + dados.contas_excluidas + "; registros: " + dados.registros_excluidos + ".";
+                document.getElementById("limpezaResumo").textContent = "A plataforma está limpa. Sua conta continua ativa.";
+                document.getElementById("confirmacaoLimpeza").value = "";
+            } catch (erro) {
+                mensagem.style.color = "#b42318";
+                mensagem.textContent = erro.message;
+                this.disabled = false;
+            }
+        });
+
+        carregarFerramentaLimpeza();
 
         carregarPerfil();
 
