@@ -666,13 +666,13 @@ def _classificar_linha_importacao(linha):
     """Classifica cada linha por assinatura de campos; evita classificar o PDF inteiro por palavras genéricas."""
     chaves = {_normalizar_cabecalho(k) for k in linha.keys()}
     assinaturas = {
-        "financeiro": {"tipo", "valor", "data", "data_movimento", "categoria", "historico", "descricao"},
-        "estoque": {"item", "produto", "quantidade", "saldo", "saldo_atual", "unidade", "estoque_minimo"},
-        "pastagens": {"piquete", "area", "area_ha", "forrageira", "capim", "condicao"},
-        "equipamentos": {"equipamento", "especificacao", "horimetro", "patrimonio", "status_atual"},
-        "contratos": {"contraparte", "fornecedor", "objeto_do_contrato", "vigencia", "fim", "data_fim"},
-        "rebanho": {"brinco", "numero", "raca", "categoria_status", "data_nascimento", "nome_pai", "nome_mae"},
-        "producao": {"litros", "producao_dia", "producao_litros", "data_producao", "sessao", "ordenha"},
+        "financeiro": {"tipo", "valor", "valor_mensal", "valor_condicao", "data", "data_movimento", "categoria", "historico", "descricao"},
+        "estoque": {"item", "produto", "quantidade", "saldo", "saldo_atual", "unidade", "estoque_minimo", "status"},
+        "pastagens": {"piquete", "nome", "area", "area_ha", "forrageira", "capim", "condicao", "status_lotacao"},
+        "equipamentos": {"equipamento", "especificacao", "horimetro", "patrimonio", "status_atual", "codigo"},
+        "contratos": {"contraparte", "fornecedor", "fornecedor_parceiro", "objeto_do_contrato", "valor_condicao", "status_vencimento", "vigencia", "fim", "data_fim"},
+        "rebanho": {"brinco", "numero", "raca", "categoria_status", "data_nascimento", "nome_pai", "nome_mae", "lote"},
+        "producao": {"litros", "producao_dia", "producao_litros", "data_producao", "sessao", "ordenha", "volume_litros"},
     }
     pontuacao = {}
     for modulo, campos in assinaturas.items():
@@ -737,6 +737,11 @@ def _data_importacao(valor):
         try: return datetime.strptime(s[:10], fmt).date()
         except ValueError: pass
     raise ValueError("data inválida")
+
+@app.get("/api/version")
+def obter_versao_api():
+    return {"nome":"ZyTerra","versao":APP_VERSION,"importador":"classificacao_por_linha_multimodulo"}
+
 
 @app.post("/api/admin/importacoes/arquivo/preview")
 async def preview_importacao_arquivo(
