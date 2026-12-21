@@ -726,8 +726,23 @@ def _classificar_importacao(texto, linhas):
 def _numero_importacao(valor):
     if isinstance(valor, (int, float)): return float(valor)
     s = str(valor or "").strip().replace("R$", "").replace(" ", "")
-    if "," in s: s = s.replace(".", "").replace(",", ".")
-    return float(s)
+    # Aceita valores com unidade (ex.: "1.800 kg", "125,0 L") sem confundir milhar e decimal.
+    achado = re.search(r"[-+]?\\d[\\d.,]*", s)
+    if not achado:
+        raise ValueError("valor numérico ausente ou inválido")
+    numero = achado.group(0)
+    if "," in numero and "." in numero:
+        if numero.rfind(",") > numero.rfind("."):
+            numero = numero.replace(".", "").replace(",", ".")
+        else:
+            numero = numero.replace(",", "")
+    elif "," in numero:
+        numero = numero.replace(".", "").replace(",", ".")
+    elif numero.count(".") > 1:
+        numero = numero.replace(".", "")
+    elif "." in numero and len(numero.rsplit(".", 1)[-1]) == 3:
+        numero = numero.replace(".", "")
+    return float(numero)
 
 def _data_importacao(valor):
     if isinstance(valor, datetime): return valor.date()
@@ -806,7 +821,7 @@ def confirmar_importacao_arquivo(
                     tipo = str(row.get("tipo","")).lower()
                     if tipo not in ("receita","despesa","entrada","saida"): raise ValueError("tipo deve ser receita/despesa")
                     tipo = "receita" if tipo in ("receita","entrada") else "despesa"
-                    db.add(MovimentacaoFinanceiraLeite(fazenda_id=registro.fazenda_id,tipo=tipo,categoria=str(row.get("categoria") or "Importado")[:80],descricao=str(row.get("descricao") or row.get("historico") or row.get("item") or "Lançamento importado")[:240],valor=_numero_importacao(row.get("valor")),data_movimento=_data_importacao(row.get("data") or row.get("data_movimento")),status="realizado",contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:160] or None,registrado_por=usuario.id))
+                    db.add(MovimentacaoFinanceiraLeite(fazenda_id=registro.fazenda_id,tipo=tipo,categoria=str(row.get("categoria") or "Importado")[:80],descricao=str(row.get("descricao") or row.get("historico") or row.get("item") or "Lançamento importado")[:240],valor=_numero_importacao(row.get("valor") or row.get("valor_mensal") or row.get("valor_condicao")),data_movimento=_data_importacao(row.get("data") or row.get("data_movimento")),status="realizado",contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:160] or None,registrado_por=usuario.id))
                 elif modulo_linha == "estoque":
                     nome = str(row.get("nome") or row.get("produto") or row.get("item") or "").strip()
                     unidade = str(row.get("unidade") or "un").strip()
@@ -870,7 +885,7 @@ def confirmar_importacao_arquivo(
         pacote["status"]="importado"
         pacote["registros_importados"]=inseridos
         registro.resumo_json=json.dumps(pacote,ensure_ascii=False,default=str)
-        registrar_auditoria(db,usuario.id,"confirmar_importacao","arquivo",importacao_id,registro.fazenda_id,json.dumps({"modulo":modulo,"registros":inseridos},ensure_ascii=False))
+        registrar_auditoria(db,usuario.id,"confirmar_importacao","arquivo",importacao_id,registro.fazenda_id,json.dumps({"modulos":modulos_detectados,"registros":inseridos},ensure_ascii=False))
         db.commit()
         return {"status":"importado","modulo":modulos_detectados[0] if len(modulos_detectados)==1 else "multimodulo",
                 "modulos_importados":modulos_detectados,"registros_importados":inseridos}
