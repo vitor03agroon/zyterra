@@ -15,7 +15,7 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
       - name: Verificar sintaxe Python
         run: python -m compileall -q .
       - name: Executar testes automatizados
