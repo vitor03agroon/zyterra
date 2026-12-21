@@ -168,7 +168,7 @@ document.getElementById("importForm").addEventListener("submit",async e=>{
   const confirm=document.createElement("button");confirm.type="button";confirm.textContent="Confirmar e importar";confirm.addEventListener("click",async()=>{
    confirm.disabled=true;note.textContent="Gravando registros...";
    try{const r=await api("/api/admin/importacoes/arquivo/"+importacaoAtual+"/confirmar",{method:"POST"});note.textContent="Importação concluída: "+r.registros_importados+" registros em "+r.modulo+".";}
-   catch(err){note.textContent="Importação não realizada: "+err.message;confirm.disabled=false;}
+   catch(err){const detalhe=err&&err.message!==undefined?err.message:err;note.textContent="Importação não realizada: "+(typeof detalhe==="string"?detalhe:JSON.stringify(detalhe,null,2));confirm.disabled=false;}
   });box.append(confirm);
  }catch(err){box.textContent="Não foi possível gerar a prévia: "+err.message;}
  finally{btn.disabled=false;}
