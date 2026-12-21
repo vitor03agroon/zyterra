@@ -21,3 +21,7 @@ python-dotenv
 
 # Migrações de banco de dados
 alembic
+
+# Leitura de documentos enviados
+python-docx
+pypdf
