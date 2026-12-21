@@ -727,7 +727,7 @@ def _numero_importacao(valor):
     if isinstance(valor, (int, float)): return float(valor)
     s = str(valor or "").strip().replace("R$", "").replace(" ", "")
     # Aceita valores com unidade (ex.: "1.800 kg", "125,0 L") sem confundir milhar e decimal.
-    achado = re.search(r"[-+]?\\d[\\d.,]*", s)
+    achado = re.search(r"[-+]?\d[\d.,]*", s)
     if not achado:
         raise ValueError("valor numérico ausente ou inválido")
     numero = achado.group(0)
