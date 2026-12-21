@@ -827,39 +827,78 @@ def confirmar_importacao_arquivo(
                     unidade = str(row.get("unidade") or "un").strip()
                     saldo = _numero_importacao(row.get("saldo_atual") or row.get("quantidade") or row.get("saldo"))
                     if not nome: raise ValueError("nome/produto ausente")
-                    if db.query(ItemEstoqueRural).filter_by(fazenda_id=registro.fazenda_id,nome=nome,unidade=unidade).first(): raise ValueError("item já cadastrado; sem sobrescrita")
-                    db.add(ItemEstoqueRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:60],unidade=unidade[:30],saldo_atual=saldo,estoque_minimo=_numero_importacao(row.get("estoque_minimo") or 0)))
+                    item_existente = db.query(ItemEstoqueRural).filter_by(fazenda_id=registro.fazenda_id,nome=nome,unidade=unidade).first()
+                    minimo = _numero_importacao(row.get("estoque_minimo") or 0)
+                    categoria = str(row.get("categoria") or "").strip()
+                    if item_existente:
+                        item_existente.saldo_atual = saldo
+                        if categoria: item_existente.categoria = categoria[:60]
+                        item_existente.estoque_minimo = minimo
+                    else:
+                        db.add(ItemEstoqueRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=categoria[:60] or "geral",unidade=unidade[:30],saldo_atual=saldo,estoque_minimo=minimo))
                 elif modulo_linha == "pastagens":
                     nome = str(row.get("nome") or row.get("piquete") or "").strip()
                     if not nome: raise ValueError("nome do piquete ausente")
-                    if db.query(Piquete).filter_by(fazenda_id=registro.fazenda_id,nome=nome).first(): raise ValueError("piquete já cadastrado; sem sobrescrita")
-                    db.add(Piquete(fazenda_id=registro.fazenda_id,nome=nome[:120],area_ha=_numero_importacao(row.get("area_ha") or row.get("area")),forrageira=str(row.get("forrageira") or row.get("capim") or "Não informado")[:120]))
+                    piquete_existente = db.query(Piquete).filter_by(fazenda_id=registro.fazenda_id,nome=nome).first()
+                    area = _numero_importacao(row.get("area_ha") or row.get("area"))
+                    forrageira = str(row.get("forrageira") or row.get("capim") or "").strip()
+                    if piquete_existente:
+                        if area is not None: piquete_existente.area_ha = area
+                        if forrageira: piquete_existente.forrageira = forrageira[:120]
+                    else:
+                        db.add(Piquete(fazenda_id=registro.fazenda_id,nome=nome[:120],area_ha=area,forrageira=forrageira[:120] or "Não informado"))
                 elif modulo_linha == "equipamentos":
                     nome = str(row.get("nome") or row.get("equipamento") or "").strip()
                     if not nome: raise ValueError("nome do equipamento ausente")
-                    db.add(AtivoRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:50],identificacao=str(row.get("identificacao") or row.get("codigo") or "")[:100] or None,horimetro_atual=_numero_importacao(row.get("horimetro") or 0)))
+                    identificacao = str(row.get("identificacao") or row.get("codigo") or "").strip()[:100] or None
+                    ativo_existente = (db.query(AtivoRural).filter_by(fazenda_id=registro.fazenda_id,identificacao=identificacao).first() if identificacao else db.query(AtivoRural).filter_by(fazenda_id=registro.fazenda_id,nome=nome).first())
+                    if ativo_existente:
+                        ativo_existente.nome = nome[:160]
+                        ativo_existente.categoria = str(row.get("categoria") or ativo_existente.categoria or "geral")[:50]
+                        if identificacao: ativo_existente.identificacao = identificacao
+                        ativo_existente.horimetro_atual = _numero_importacao(row.get("horimetro") or ativo_existente.horimetro_atual or 0)
+                    else:
+                        db.add(AtivoRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:50],identificacao=identificacao,horimetro_atual=_numero_importacao(row.get("horimetro") or 0)))
                 elif modulo_linha == "contratos":
                     db.add(ContratoRural(fazenda_id=registro.fazenda_id,tipo=str(row.get("tipo") or "geral")[:50],contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:180],objeto=str(row.get("objeto") or row.get("descricao") or "Contrato importado"),inicio=_data_importacao(row.get("inicio") or row.get("data_inicio")),fim=_data_importacao(row.get("fim") or row.get("data_fim")),valor_referencia=_numero_importacao(row.get("valor") or 0),registrado_por=usuario.id))
                 elif modulo_linha == "rebanho":
                     numero = int(_numero_importacao(row.get("numero") or row.get("brinco") or row.get("identificador") or row.get("matricula")))
-                    if db.query(AnimalLeite).filter_by(fazenda_id=registro.fazenda_id,numero=numero).first():
-                        raise ValueError("animal já cadastrado; sem sobrescrita")
                     nascimento = row.get("data_nascimento") or row.get("nascimento")
-                    animal = AnimalLeite(fazenda_id=registro.fazenda_id,numero=numero,
-                        apelido=str(row.get("apelido") or row.get("nome") or "")[:100] or None,
-                        data_nascimento=_data_importacao(nascimento) if nascimento else None,
-                        situacao=str(row.get("situacao") or "em_lactacao")[:30],ativo=1)
-                    db.add(animal)
-                    db.flush()
-                    if any(row.get(k) for k in ("raca","sexo","peso_kg","identificador_externo","origem")):
-                        db.add(FichaAnimalLeite(fazenda_id=registro.fazenda_id,animal_id=animal.id,
-                            sexo=str(row.get("sexo") or "")[:20] or None,
-                            raca=str(row.get("raca") or "")[:100] or None,
-                            identificador_externo=str(row.get("identificador_externo") or row.get("brinco") or "")[:100] or None,
-                            tipo_identificador=str(row.get("tipo_identificador") or "brinco")[:30],
-                            origem=str(row.get("origem") or "")[:30] or None,
-                            peso_kg=_numero_importacao(row.get("peso_kg") or row.get("peso")) if (row.get("peso_kg") or row.get("peso")) else None,
-                            observacoes=str(row.get("observacoes") or "")[:2000] or None))
+                    animal = db.query(AnimalLeite).filter_by(fazenda_id=registro.fazenda_id,numero=numero).first()
+                    if animal:
+                        # Atualiza somente os campos presentes no arquivo; preserva os demais dados existentes.
+                        nome_animal = str(row.get("apelido") or row.get("nome") or "").strip()
+                        if nome_animal: animal.apelido = nome_animal[:100]
+                        if nascimento: animal.data_nascimento = _data_importacao(nascimento)
+                        situacao = str(row.get("situacao") or "").strip()
+                        if situacao: animal.situacao = situacao[:30]
+                        animal.ativo = 1
+                    else:
+                        animal = AnimalLeite(fazenda_id=registro.fazenda_id,numero=numero,
+                            apelido=str(row.get("apelido") or row.get("nome") or "")[:100] or None,
+                            data_nascimento=_data_importacao(nascimento) if nascimento else None,
+                            situacao=str(row.get("situacao") or "em_lactacao")[:30],ativo=1)
+                        db.add(animal)
+                        db.flush()
+                    if any(row.get(k) for k in ("raca","sexo","peso_kg","identificador_externo","origem","observacoes")):
+                        ficha = db.query(FichaAnimalLeite).filter_by(fazenda_id=registro.fazenda_id,animal_id=animal.id).first()
+                        if not ficha:
+                            ficha = FichaAnimalLeite(fazenda_id=registro.fazenda_id,animal_id=animal.id)
+                            db.add(ficha)
+                        sexo = str(row.get("sexo") or "").strip()
+                        raca = str(row.get("raca") or "").strip()
+                        identificador = str(row.get("identificador_externo") or row.get("brinco") or "").strip()
+                        origem = str(row.get("origem") or "").strip()
+                        observacoes = str(row.get("observacoes") or "").strip()
+                        if sexo: ficha.sexo = sexo[:20]
+                        if raca: ficha.raca = raca[:100]
+                        if identificador: ficha.identificador_externo = identificador[:100]
+                        tipo_identificador = str(row.get("tipo_identificador") or "").strip()
+                        if tipo_identificador: ficha.tipo_identificador = tipo_identificador[:30]
+                        if origem: ficha.origem = origem[:30]
+                        peso = row.get("peso_kg") or row.get("peso")
+                        if peso: ficha.peso_kg = _numero_importacao(peso)
+                        if observacoes: ficha.observacoes = observacoes[:2000]
                 elif modulo_linha == "producao":
                     data_producao = _data_importacao(row.get("data_producao") or row.get("data"))
                     animal_id = None
