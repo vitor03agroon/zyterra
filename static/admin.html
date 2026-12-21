@@ -72,6 +72,18 @@ button:hover{background:#102d4b}.farm{border-top:1px solid #eaecf0;padding:15px 
 </form><div id="userMsg" role="status"></div>
 </section>
 </main>
+
+<section class="card" style="margin-top:18px">
+<h2>Central de Importação Inteligente</h2>
+<p class="muted">Envie uma planilha ou documento. A ZyTerra extrai o conteúdo, sugere o módulo e apresenta uma prévia antes de gravar. Nenhum dado é salvo nos módulos até a confirmação.</p>
+<form id="importForm">
+<label for="importFarm">Propriedade</label><select id="importFarm" required><option value="">Selecione a propriedade</option></select>
+<label for="importFile">Arquivo (PDF, DOCX, XLSX, CSV ou TXT; até 12 MB)</label><input id="importFile" type="file" accept=".pdf,.docx,.xlsx,.xlsm,.csv,.txt" required>
+<button type="submit" id="btnPreview">Ler arquivo e gerar prévia</button>
+</form>
+<div id="importResult" class="muted" style="margin-top:14px" aria-live="polite"></div>
+</section>
+
 <script src="/static/js/auth.js"></script>
 <script>
 const token=obterToken();
@@ -83,7 +95,7 @@ document.getElementById("m-fazendas").textContent=s.fazendas;
 document.getElementById("m-usuarios").textContent=s.usuarios;
 document.getElementById("m-vinculos").textContent=s.vinculos_ativos;
 document.getElementById("m-suporte").textContent=s.acessos_suporte_ativos;
-const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});;
+const importSel=document.getElementById("importFarm");if(importSel){importSel.innerHTML="<option value=\\\"\\\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;importSel.append(o);});}const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});;
 const box=document.getElementById("fazendas");box.innerHTML="";
 if(!f.fazendas.length){box.textContent="Nenhuma propriedade cadastrada.";return;}
 f.fazendas.forEach(x=>{const row=document.createElement("div");row.className="farm";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=x.nome;const sub=document.createElement("div");sub.className="muted";sub.textContent=x.identificador;left.append(strong,sub);const badge=document.createElement("span");badge.className="status";badge.textContent=x.status;row.append(left,badge);box.append(row);});
@@ -136,6 +148,31 @@ document.getElementById("btnDiagnostico").addEventListener("click",async()=>{
  }catch(err){box.textContent="Não foi possível executar o diagnóstico: "+err.message;}
 });
 
+
+let importacaoAtual=null;
+document.getElementById("importForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const box=document.getElementById("importResult"),btn=document.getElementById("btnPreview");
+ const file=document.getElementById("importFile").files[0],farm=document.getElementById("importFarm").value;
+ if(!file||!farm)return;
+ const fd=new FormData();fd.append("fazenda_id",farm);fd.append("arquivo",file);
+ btn.disabled=true;box.textContent="Lendo e analisando o arquivo...";
+ try{
+  const response=await fetch("/api/admin/importacoes/arquivo/preview",{method:"POST",headers:{"Authorization":"Bearer "+token},body:fd});
+  const data=await response.json();if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail));
+  importacaoAtual=data.importacao_id;
+  box.replaceChildren();
+  const info=document.createElement("p");info.textContent="Arquivo: "+data.arquivo+" | Módulo sugerido: "+data.modulo_sugerido+" | Linhas encontradas: "+data.total_linhas;box.append(info);
+  const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;max-height:260px;overflow:auto;background:#f8fafc;padding:12px;border-radius:8px";pre.textContent=JSON.stringify(data.amostra.length?data.amostra:data.texto_extraido,null,2);box.append(pre);
+  const note=document.createElement("p");note.textContent="Confira a prévia. A confirmação grava os registros no módulo sugerido; se houver erro em qualquer linha, toda a operação será cancelada.";box.append(note);
+  const confirm=document.createElement("button");confirm.type="button";confirm.textContent="Confirmar e importar";confirm.addEventListener("click",async()=>{
+   confirm.disabled=true;note.textContent="Gravando registros...";
+   try{const r=await api("/api/admin/importacoes/arquivo/"+importacaoAtual+"/confirmar",{method:"POST"});note.textContent="Importação concluída: "+r.registros_importados+" registros em "+r.modulo+".";}
+   catch(err){note.textContent="Importação não realizada: "+err.message;confirm.disabled=false;}
+  });box.append(confirm);
+ }catch(err){box.textContent="Não foi possível gerar a prévia: "+err.message;}
+ finally{btn.disabled=false;}
+});
 document.getElementById("farmForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Salvando...";try{await api("/api/admin/fazendas",{method:"POST",body:JSON.stringify({nome:document.getElementById("nome").value,identificador:document.getElementById("identificador").value})});msg.textContent="Propriedade cadastrada.";e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
 
 document.getElementById("userForm").addEventListener("submit",async e=>{e.preventDefault();const msg=document.getElementById("userMsg");msg.textContent="Criando usuário...";try{const result=await api("/api/admin/usuarios",{method:"POST",body:JSON.stringify({nome:document.getElementById("u-nome").value,email:document.getElementById("u-email").value,senha:document.getElementById("u-senha").value,fazenda_id:Number(document.getElementById("u-fazenda").value),papel:document.getElementById("u-papel").value})});msg.textContent="Usuário criado e vinculado com sucesso: "+result.usuario.email;e.target.reset();carregar();}catch(err){msg.textContent=err.message;}});
