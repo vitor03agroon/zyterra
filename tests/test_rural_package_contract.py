@@ -11,7 +11,7 @@ PECUARIA = (ROOT / "static" / "pecuaria.html").read_text(encoding="utf-8")
 
 class RuralPackageContractTests(unittest.TestCase):
     def test_models_are_loaded_before_schema_creation(self):
-        self.assertLess(MAIN.index("import database.models_rural"), MAIN.index("Base.metadata.create_all(bind"))
+        self.assertLess(MAIN.index("from database.models_rural import"), MAIN.index("Base.metadata.create_all(bind"))
         for model in ("DietaLote", "Piquete", "AtivoRural", "TurnoEquipe", "ContratoRural",
                       "MedicamentoLote", "AplicacaoSanitaria", "CotacaoCompra", "CustoRecria",
                       "RegraRecorrenciaFinanceira", "FechamentoFinanceiro", "ConciliacaoFinanceira"):
