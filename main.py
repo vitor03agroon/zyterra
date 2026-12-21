@@ -607,6 +607,10 @@ def importar_fazenda_ouro_prata_teste(
         ("piquetes", Piquete),
         ("equipamentos", AtivoRural),
         ("estoque", ItemEstoqueRural),
+        ("contratos", ContratoRural),
+        ("financeiro", MovimentacaoFinanceiraLeite),
+        ("turnos_equipe", TurnoEquipe),
+        ("producao", ProducaoLeite),
     ]
     existentes = {
         nome: db.query(modelo).filter(modelo.fazenda_id == fazenda.id).count()
@@ -731,16 +735,94 @@ def importar_fazenda_ouro_prata_teste(
             consumo_medio_diario=0, ativo=True,
         ))
 
+
+    # Funcionários: o produto ainda não tem entidade própria de cadastro.
+    # Criamos turnos de demonstração com a ficha salarial no checklist JSON.
+    funcionarios = [
+        ("Roberto Almeida","Gerente geral",4500,"07:00","17:00","integral ativo"),
+        ("Fernanda Souza","Veterinária",3800,"08:00","12:00","terça, quinta e sexta; meio período"),
+        ("Carlos Henrique","Ordenhador chefe",2600,"05:00","15:00","manhã e tarde"),
+        ("Marcos Paulo","Auxiliar de ordenha",2000,"05:00","15:00","manhã e tarde"),
+        ("José Aparecido","Tratador e silagem",2100,"07:00","17:00","integral ativo"),
+        ("Antônio Lima","Tratorista",2400,"07:00","17:00","integral ativo"),
+        ("Luciano Ferreira","Manutenção e cercas",1900,"07:00","17:00","integral ativo"),
+        ("Cláudia Ribeiro","Assistente administrativa",2200,"08:00","17:00","comercial"),
+        ("Rafael Gomes","Auxiliar serviços gerais",1650,"07:00","17:00","férias; retorno fictício em 02/01/2027"),
+        ("Pedro Santos","Caseiro e vigia",1850,"19:00","07:00","noturno"),
+    ]
+    for nome, funcao, salario, inicio, fim, situacao in funcionarios:
+        db.add(TurnoEquipe(
+            fazenda_id=fazenda.id, colaborador=nome, funcao=funcao,
+            data_turno=data_atual_brasilia(), inicio=inicio, fim=fim,
+            status="planejado",
+            checklist_json=json.dumps({
+                "origem": "dados fictícios de teste",
+                "salario_mensal_teste": salario,
+                "situacao": situacao,
+            }, ensure_ascii=False),
+            registrado_por=usuario.id,
+        ))
+
+    # Competência sintética: dezembro/2026. São valores de demonstração,
+    # não comprovantes, pagamentos ou compromissos reais.
+    competencia = datetime(2026, 12, 1).date()
+    movimentos = [
+        ("receita","venda_leite","Venda de leite — 17.625 L x R$ 2,35",41418.75,"Laticínio Goiás Branco"),
+        ("receita","subprodutos","Esterco e subprodutos",1200.00,""),
+        ("despesa","salarios","Folha salarial fictícia",25000.00,"Equipe da fazenda"),
+        ("despesa","encargos","Encargos trabalhistas estimados (20%)",5000.00,""),
+        ("despesa","alimentacao","Concentrado, ração e núcleo",11800.00,"AgroNutri Cerrado"),
+        ("despesa","sanidade","Medicamentos e veterinário",3450.00,"VetCampo Distribuidora"),
+        ("despesa","energia_combustivel","Energia elétrica e combustível",4100.00,""),
+        ("despesa","manutencao","Manutenção de máquinas e instalações",2800.00,"Mecânica & Peças Aliança"),
+        ("despesa","impostos_taxas","Impostos e taxas",1350.00,""),
+    ]
+    for tipo, categoria, descricao, valor, contraparte in movimentos:
+        db.add(MovimentacaoFinanceiraLeite(
+            fazenda_id=fazenda.id, tipo=tipo, categoria=categoria,
+            descricao="[TESTE FICTÍCIO] " + descricao, valor=valor,
+            data_movimento=competencia, status="realizado",
+            contraparte=contraparte or None, registrado_por=usuario.id,
+        ))
+
+    # Um único registro agregado de produção para a competência de teste.
+    db.add(ProducaoLeite(
+        fazenda_id=fazenda.id, animal_id=None, tipo_coleta="geral",
+        data_producao=competencia, sessao="total", litros=587.5,
+        registrado_por=usuario.id,
+        observacao="[TESTE FICTÍCIO] Média diária informada no documento; não é coleta real.",
+    ))
+
+    # Datas de vigência assumidas exclusivamente para exercitar o módulo.
+    contratos = [
+        ("compra_leite","Laticínio Goiás Branco","Compra e coleta de leite a cada 48 horas; R$ 2,35/L mais bônus.",datetime(2026,1,1).date(),datetime(2027,6,30).date(),2.35,"Coleta a cada 48h; renovação de teste em 06/2027."),
+        ("fornecimento","AgroNutri Cerrado","Fornecimento de ração e sal mineral.",datetime(2026,12,1).date(),datetime(2027,11,30).date(),11800.00,"Prazo de pagamento de teste: 30 dias; saldo vencido informado R$ 4.200."),
+        ("fornecimento","VetCampo Distribuidora","Fornecimento sob demanda de medicamentos e itens de ordenha.",datetime(2026,12,1).date(),datetime(2027,11,30).date(),0.00,"Contrato de demonstração; compras sob demanda."),
+        ("servico","Mecânica & Peças Aliança","Manutenção de trator e vagão misturador; orçamento aberto para VAG-01.",datetime(2026,12,1).date(),datetime(2027,5,31).date(),2800.00,"Valor de referência; pagamento de teste em duas parcelas."),
+        ("credito","Banco Cooperativo Agro","Crédito de custeio pecuário.",datetime(2026,1,10).date(),datetime(2027,12,10).date(),2950.00,"Parcela mensal fictícia; vencimento dia 10."),
+    ]
+    for tipo, contraparte, objeto, inicio, fim, valor, obrigacoes in contratos:
+        db.add(ContratoRural(
+            fazenda_id=fazenda.id, tipo=tipo, contraparte=contraparte,
+            objeto="[TESTE FICTÍCIO] " + objeto, inicio=inicio, fim=fim,
+            valor_referencia=valor, obrigacoes=obrigacoes,
+            status="ativo", registrado_por=usuario.id,
+        ))
+
     resumo = {
         "origem": "Fazenda_Ouro_e_Prata_Dados_Teste.docx",
         "natureza": "dados ficticios de teste",
+        "competencia_financeira_teste": "2026-12",
+        "datas_contratuais": "Datas fictícias assumidas apenas para testar o módulo.",
         "registros": {"lotes": 5, "animais": 20, "fichas_zootecnicas": 20,
-                      "piquetes": 10, "ativos_rurais": 7, "itens_estoque": 10},
-        "nao_importados": {
-            "funcionarios": "O sistema ainda não possui cadastro próprio de funcionários.",
-            "financeiro": "Valores mensais mantidos fora dos lançamentos, pois o documento não informa competência/data e não são despesas reais.",
-            "contratos": "Não cadastrados porque o modelo exige datas de início e fim não fornecidas no documento.",
-            "producao_leite": "Litros por animal foram preservados nas observações das fichas; sem data-base não foram criados registros diários.",
+                      "piquetes": 10, "ativos_rurais": 7, "itens_estoque": 10,
+                      "turnos_equipe_com_ficha_salarial": 10, "movimentacoes_financeiras": 9,
+                      "producao_agregada": 1, "contratos": 5},
+        "observacoes": {
+            "funcionarios": "Representados como turnos de demonstração com salário e situação no checklist; não são cadastros funcionais completos.",
+            "financeiro": "Movimentos sintéticos de dezembro/2026, marcados como teste fictício.",
+            "contratos": "Vigências assumidas para permitir testar filtros, vencimentos e obrigações.",
+            "producao_leite": "Registro agregado de 587,5 L/dia em data de competência sintética.",
             "tratamentos": "Nenhuma aplicação sanitária foi criada; não transformar observações em prescrição.",
         },
     }
@@ -751,7 +833,7 @@ def importar_fazenda_ouro_prata_teste(
     registrar_auditoria(
         db, usuario.id, "importacao_dados_ficticios",
         "fazenda", fazenda.id, fazenda.id,
-        "Fazenda Ouro e Prata: 5 lotes, 20 animais, 10 piquetes, 7 ativos e 10 itens de estoque.",
+        "Fazenda Ouro e Prata: 5 lotes, 20 animais, 10 piquetes, 7 ativos, 10 itens de estoque, 10 turnos, 9 movimentos financeiros, 1 produção agregada e 5 contratos fictícios.",
     )
     try:
         db.commit()
