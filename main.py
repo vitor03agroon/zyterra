@@ -627,8 +627,8 @@ def importar_fazenda_ouro_prata_teste(
         ("L-01 Alta produção", "lactacao", "Lote de alta produção; dados fictícios."),
         ("L-02 Média produção", "lactacao", "Lote de média produção; dados fictícios."),
         ("L-03 Baixa produção", "lactacao", "Final de lactação; dados fictícios."),
-        ("L-04 Enfermaria", "enfermaria", "Animais em recuperação/observação; não registrar tratamentos reais."),
-        ("L-05 Secas e pré-parto", "reproducao", "Animais secos e em pré-parto; dados fictícios."),
+        ("L-04 Enfermaria", "geral", "Animais em recuperação/observação; não registrar tratamentos reais."),
+        ("L-05 Secas e pré-parto", "secas", "Animais secos e em pré-parto; dados fictícios."),
     ]
     lotes_db = {}
     for nome, categoria, descricao in lotes:
@@ -653,12 +653,12 @@ def importar_fazenda_ouro_prata_teste(
         ("0302","Prata","Pardo-Suíço","em_lactacao","L-03",14.5,"Final de lactação"),
         ("0303","Ouro","Jersey","em_lactacao","L-03",11.0,"Final de lactação"),
         ("0304","Cristal","Girolando","em_lactacao","L-03",8.5,"Final de lactação"),
-        ("0401","Nuvem","Holandesa","enfermaria","L-04",0.0,"Mastite; carência informada até 25/12, ano não especificado. Leite descartado. Não é prescrição."),
+        ("0401","Nuvem","Holandesa","outro","L-04",0.0,"Mastite; carência informada até 25/12, ano não especificado. Leite descartado. Não é prescrição."),
         ("0402","Estrela","Girolando","enfermaria","L-04",0.0,"Problema de casco; leite descartado."),
         ("0403","Lua","Holandesa","enfermaria","L-04",0.0,"Recuperação pós-parto; leite descartado."),
         ("0404","Brisa","Jersey","enfermaria","L-04",0.0,"Retenção de placenta; leite descartado."),
-        ("0501","Aurora","Girolando 3/4","seca","L-05",0.0,""),
-        ("0502","Serena","Holandesa","pre_parto","L-05",0.0,"Pré-parto informado: 15 dias; data-base não fornecida."),
+        ("0501","Aurora","Girolando 3/4","seca_apartada","L-05",0.0,""),
+        ("0502","Serena","Holandesa","seca_apartada","L-05",0.0,"Pré-parto informado: 15 dias; data-base não fornecida."),
         ("0503","Vitória","Girolando 1/2","seca","L-05",0.0,""),
         ("0504","Esperança","Jersey","pre_parto","L-05",0.0,"Pré-parto informado: 8 dias; data-base não fornecida."),
     ]
@@ -680,6 +680,12 @@ def importar_fazenda_ouro_prata_teste(
             raca=raca, identificador_externo=numero_txt,
             tipo_identificador="codigo_teste", origem="dados_ficticios_teste",
             observacoes=complemento,
+        ))
+        db.add(AnimalLoteEvento(
+            fazenda_id=fazenda.id, animal_id=animal.id,
+            lote_id=lotes_db[lote_ref].id, data_entrada=data_atual_brasilia(),
+            registrado_por=usuario.id,
+            observacao="Vínculo de lote fictício criado para teste da plataforma.",
         ))
 
     piquetes = [
