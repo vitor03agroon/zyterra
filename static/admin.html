@@ -172,7 +172,7 @@ document.getElementById("importForm").addEventListener("submit",async e=>{
   const confirm=document.createElement("button");confirm.type="button";confirm.textContent="Confirmar e importar";confirm.addEventListener("click",async()=>{
    confirm.disabled=true;note.textContent="Gravando registros...";
    try{const r=await api("/api/admin/importacoes/arquivo/"+importacaoAtual+"/confirmar",{method:"POST"});note.textContent="Importação concluída: "+r.registros_importados+" registros. Módulos: "+((r.modulos_importados||[r.modulo]).join(", "))+".";}
-   catch(err){const detalhe=err&&err.message!==undefined?err.message:err;note.textContent="Importação não realizada: "+(typeof detalhe==="string"?detalhe:JSON.stringify(detalhe,null,2));confirm.disabled=false;}
+   catch(err){const detalhe=err&&err.message!==undefined?err.message:err;let exibicao=detalhe;if(typeof exibicao==="string"){try{const parsed=JSON.parse(exibicao);exibicao=JSON.stringify(parsed,null,2);}catch(_){}}else{exibicao=JSON.stringify(exibicao,null,2);}note.textContent="Importação não realizada: "+(exibicao||"Erro sem detalhes retornados.");confirm.disabled=false;}
   });box.append(confirm);
  }catch(err){box.textContent="Não foi possível gerar a prévia: "+err.message;}
  finally{btn.disabled=false;}
