@@ -75,7 +75,7 @@ button:hover{background:#102d4b}.farm{border-top:1px solid #eaecf0;padding:15px 
 
 <section class="card" style="margin-top:18px">
 <h2>Central de Importação Inteligente</h2>
-<p class="muted">Envie uma planilha ou documento. A ZyTerra extrai o conteúdo, sugere o módulo e apresenta uma prévia antes de gravar. Nenhum dado é salvo nos módulos até a confirmação.</p>
+<p class="muted">Envie um PDF, DOCX, XLSX, CSV ou TXT. A ZyTerra extrai tabelas e campos, identifica o módulo e a propriedade selecionada e prepara a importação. Os registros só são gravados após a conferência e confirmação.</p>
 <form id="importForm">
 <label for="importFarm">Propriedade</label><select id="importFarm" required><option value="">Selecione a propriedade</option></select>
 <label for="importFile">Arquivo (PDF, DOCX, XLSX, CSV ou TXT; até 12 MB)</label><input id="importFile" type="file" accept=".pdf,.docx,.xlsx,.xlsm,.csv,.txt" required>
@@ -95,7 +95,7 @@ document.getElementById("m-fazendas").textContent=s.fazendas;
 document.getElementById("m-usuarios").textContent=s.usuarios;
 document.getElementById("m-vinculos").textContent=s.vinculos_ativos;
 document.getElementById("m-suporte").textContent=s.acessos_suporte_ativos;
-const importSel=document.getElementById("importFarm");if(importSel){importSel.innerHTML="<option value=\\\"\\\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;importSel.append(o);});}const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});;
+const importSel=document.getElementById("importFarm");if(importSel){importSel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;importSel.append(o);});}const sel=document.getElementById("u-fazenda");sel.innerHTML="<option value=\"\">Selecione a propriedade</option>";f.fazendas.forEach(x=>{const o=document.createElement("option");o.value=x.id;o.textContent=x.nome;sel.append(o);});;
 const box=document.getElementById("fazendas");box.innerHTML="";
 if(!f.fazendas.length){box.textContent="Nenhuma propriedade cadastrada.";return;}
 f.fazendas.forEach(x=>{const row=document.createElement("div");row.className="farm";const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=x.nome;const sub=document.createElement("div");sub.className="muted";sub.textContent=x.identificador;left.append(strong,sub);const badge=document.createElement("span");badge.className="status";badge.textContent=x.status;row.append(left,badge);box.append(row);});
