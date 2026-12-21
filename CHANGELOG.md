@@ -1,5 +1,22 @@
 # Histórico de versões — ZyTerra
 
+## 1.5.0 — Gestão Rural Integrada (em validação)
+
+- Adiciona modelos persistentes para dietas por lote, piquetes e manejos, ativos e manutenções, turnos, contratos, lotes de medicamentos e aplicações sanitárias, cotações, custos de recria, recorrências, fechamentos e conciliações financeiras.
+- Adiciona APIs com escopo por propriedade e validações de vínculo/permissão para os novos registros.
+- Adiciona diagnóstico de custo alimentar e IOFC estimado com produção individual atribuída ao lote e preço do leite da própria fazenda; não mistura volume coletivo.
+- Adiciona controle de validade/estoque de medicamentos, validação da unidade da dose e carência sanitária; a produção individual dentro do período de carência recebe aviso explícito de descarte. Inclui comparativo de cotações por unidade informada, manutenção por horímetro e ranking com critérios explicitados.
+- Adiciona bloqueio de lançamentos, edições e exclusões em competências financeiras fechadas; reabertura exige proprietário/administrador, justificativa e auditoria.
+- Adiciona ambiente de Gestão Rural Integrada com gravação autenticada no banco, seleção de propriedade e telas para alimentação, pastagens, máquinas, turnos, contratos, sanidade, compras, recria, financeiro, estoque e simuladores.
+- Adiciona controle de estoque por movimentos, alertas de cobertura e cotações comparáveis por unidade útil; permite gerar previsão financeira a partir da cotação.
+- Adiciona comparação de custo de recria com referência de mercado cadastrada, biblioteca de protocolos sanitários, anexos HTTPS de evidências no Diário Operacional, turnos vinculados aos usuários da fazenda e banco de horas com créditos, débitos e saldo por colaborador.
+- Evolui o lançamento assistido para revisão de exceções com média histórica de até sete registros, tolerância configurável e confirmação humana antes de gravar.
+- Adiciona preenchimento cadastral em lote sem apagar campos já existentes; amplia ranking com dias de lactação, receita e margem alimentar estimadas quando há dados suficientes.
+- Evolui o Simulador com comparação manter vs. substituir e cenários automáticos conservador/base/otimista; o Dashboard apresenta leitura executiva de 7/30 dias, concentração de despesas e reconciliação individual/coletiva por data, usando uma única base de volume na decomposição de receita.
+- Protege a geração de recorrências contra duplicidade por regra e data, aceita valores de extrato com sinal positivo ou negativo e corrige o registro de turnos legado para respeitar o schema existente.
+- A versão permanece em validação: requer CI verde, testes funcionais com dados de teste, revisão de compatibilidade PostgreSQL e validação da interface antes de publicação.
+
+
 ## 1.4.0 — Diário Operacional e lançamento assistido
 
 - Adiciona registro persistente de ocorrências por propriedade, com categoria, severidade, responsável e status de resolução.

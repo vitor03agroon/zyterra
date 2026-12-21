@@ -26,7 +26,7 @@ class DashboardContractTests(unittest.TestCase):
         self.assertNotIn('href="/inteligencia-operacional"', dairy)
 
     def test_dashboard_version_was_updated(self):
-        self.assertIn("VERSÃO 1.4.0", DASHBOARD)
+        self.assertIn("VERSÃO 1.5.0", DASHBOARD)
 
 
 if __name__ == "__main__":
@@ -59,11 +59,12 @@ class HerdCompletenessContractTests(unittest.TestCase):
         page = (ROOT / "static" / "pecuaria.html").read_text(encoding="utf-8")
         self.assertIn("Completude cadastral do rebanho", page)
         self.assertIn("/api/pecuaria/leite/cadastro/completude", page)
-        self.assertIn("Completar ficha", page)
+        self.assertIn("Salvar fichas selecionadas", page)
+        self.assertIn("/api/pecuaria/leite/animais/fichas/lote", page)
 
-    def test_dashboard_version_matches_release(self):
+    def test_dashboard_version_is_1_2_0(self):
         dashboard = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("VERSÃO 1.4.0", dashboard)
+        self.assertIn("VERSÃO 1.5.0", dashboard)
 
 
 class OperationalIntelligenceContractTests(unittest.TestCase):

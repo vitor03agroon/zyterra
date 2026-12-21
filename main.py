@@ -30,6 +30,15 @@ from database.models import (
     EventoZootecnicoLeite, PrecoLeiteRecebido, OcorrenciaCampo,
 )
 
+# Registra modelos adicionais antes de Base.metadata.create_all.
+import database.models_rural  # noqa: F401
+from database.models_rural_extended import (
+    ItemEstoqueRural, MovimentoEstoqueRural, CotacaoComparativa,
+    ReferenciaReposicao, ProtocoloSanitario, AnexoOcorrenciaCampo, TurnoEquipeVinculado,
+    LancamentoBancoHoras,
+)
+
+
 
 # ============================================================
 # APP
@@ -859,10 +868,11 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
                 "receitas_realizadas_mes": 0.0,
                 "despesas_realizadas_mes": 0.0,
                 "saldo_realizado_mes": 0.0,
-                "alertas_disponiveis": False,
+                "alertas_disponiveis": False, "ocorrencias_abertas": 0,
                 "serie_7_dias": [], "serie_30_dias": [],
                 "serie_individual_30_dias": [],
                 "serie_coletiva_30_dias": [],
+                "serie_reconciliacao_30_dias": [],
                 "registros_analises": None, "analises_integradas": False}
     from zoneinfo import ZoneInfo
     hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
@@ -909,6 +919,8 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
     secas_apartadas = db.query(func.count(AnimalLeite.id)).filter(
         AnimalLeite.fazenda_id.in_(fazenda_ids), AnimalLeite.ativo == 1,
         AnimalLeite.situacao == "seca_apartada").scalar() or 0
+    ocorrencias_abertas = db.query(func.count(OcorrenciaCampo.id)).filter(
+        OcorrenciaCampo.fazenda_id.in_(fazenda_ids), OcorrenciaCampo.status == "aberta").scalar() or 0
     inicio_serie = hoje - timedelta(days=29)
     registros_serie = db.query(
         ProducaoLeite.data_producao,
@@ -936,6 +948,10 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
          "litros": mapas_serie["coletiva"].get(hoje - timedelta(days=offset), 0.0)}
         for offset in range(29, -1, -1)
     ]
+    serie_reconciliacao_30_dias = []
+    for individual,coletiva in zip(serie_individual_30_dias,serie_coletiva_30_dias):
+        ambos=individual["litros"]>0 and coletiva["litros"]>0
+        serie_reconciliacao_30_dias.append({"data":individual["data"],"individual_litros":individual["litros"],"coletiva_litros":coletiva["litros"],"diferenca_litros":round(individual["litros"]-coletiva["litros"],2) if ambos else None,"ambos_registrados":ambos})
     serie_30_dias = serie_individual_30_dias
     serie_7_dias = serie_individual_30_dias[-7:]
     return {"ok": True, "total_animais": int(total_animais),
@@ -949,10 +965,11 @@ def dashboard_resumo(usuario: Usuario = Depends(obter_usuario_atual),
             "receitas_realizadas_mes": float(receitas_mes),
             "despesas_realizadas_mes": float(despesas_mes),
             "saldo_realizado_mes": float(receitas_mes - despesas_mes),
-            "alertas_disponiveis": False,
+            "alertas_disponiveis": bool(ocorrencias_abertas), "ocorrencias_abertas": int(ocorrencias_abertas),
             "serie_7_dias": serie_7_dias, "serie_30_dias": serie_30_dias,
             "serie_individual_30_dias": serie_individual_30_dias,
             "serie_coletiva_30_dias": serie_coletiva_30_dias,
+            "serie_reconciliacao_30_dias": serie_reconciliacao_30_dias,
             "registros_analises": None, "analises_integradas": False}
 
 
@@ -1323,7 +1340,11 @@ def listar_ocorrencias_campo(fazenda_id: int, status: str = "todas",
     itens = q.order_by(OcorrenciaCampo.criado_em.desc()).limit(200).all()
     return {"itens": [{"id": x.id, "local": x.local, "categoria": x.categoria,
         "descricao": x.descricao, "severidade": x.severidade, "responsavel": x.responsavel,
-        "status": x.status, "criado_em": x.criado_em.isoformat()} for x in itens]}
+        "status": x.status, "criado_em": x.criado_em.isoformat(),
+        "anexos": [{"id": a.id, "url": a.url, "descricao": a.descricao}
+            for a in db.query(AnexoOcorrenciaCampo).filter(
+                AnexoOcorrenciaCampo.fazenda_id == fazenda_id,
+                AnexoOcorrenciaCampo.ocorrencia_id == x.id).all()]} for x in itens]}
 
 
 @app.post("/api/operacional/ocorrencias/{ocorrencia_id}/resolver")
@@ -1382,6 +1403,8 @@ def registrar_producao_leite(dados: RegistroProducaoLeite, fazenda_id: int,
         dia = date.fromisoformat(dados.data_producao)
     except ValueError:
         raise HTTPException(status_code=400, detail="Data de produção inválida.")
+    if dia > data_atual_brasilia():
+        raise HTTPException(status_code=400, detail="Não é permitido registrar produção em data futura.")
     animal_id = dados.animal_id
     if dados.tipo_coleta == "individual":
         animal = db.query(AnimalLeite).filter(AnimalLeite.id == animal_id,
@@ -1390,16 +1413,34 @@ def registrar_producao_leite(dados: RegistroProducaoLeite, fazenda_id: int,
             raise HTTPException(status_code=404, detail="Animal não encontrado nesta propriedade.")
     elif animal_id is not None:
         raise HTTPException(status_code=400, detail="Registro coletivo não pode apontar para um animal.")
+    leite_descartado = False
+    carencia_ativa_ate = None
+    if dados.tipo_coleta == "individual":
+        carencia = db.query(AplicacaoSanitaria).filter(
+            AplicacaoSanitaria.fazenda_id == fazenda_id,
+            AplicacaoSanitaria.animal_id == animal_id,
+            AplicacaoSanitaria.data_aplicacao <= dia,
+            AplicacaoSanitaria.carencia_ate >= dia
+        ).order_by(AplicacaoSanitaria.carencia_ate.desc()).first()
+        if carencia:
+            leite_descartado = True
+            carencia_ativa_ate = carencia.carencia_ate
+    observacao = (dados.observacao or "").strip()
+    if leite_descartado:
+        aviso_carencia = f"LEITE DESCARTADO — carência sanitária até {carencia_ativa_ate.isoformat()}."
+        observacao = f"{observacao} | {aviso_carencia}" if observacao else aviso_carencia
     registro = ProducaoLeite(fazenda_id=fazenda_id, animal_id=animal_id,
         tipo_coleta=dados.tipo_coleta, data_producao=dia, sessao=dados.sessao,
         litros=dados.litros, registrado_por=usuario.id,
-        observacao=(dados.observacao or "").strip() or None)
+        observacao=observacao or None)
     db.add(registro)
     db.flush()
     registrar_auditoria(db, usuario.id, "producao_leite_registrada", "producao_leite",
                         registro.id, fazenda_id, f"{dados.tipo_coleta}: {dados.litros} L")
     db.commit()
-    return {"ok": True, "registro_id": registro.id}
+    return {"ok": True, "registro_id": registro.id,
+            "leite_descartado": leite_descartado,
+            "carencia_ate": carencia_ativa_ate.isoformat() if carencia_ativa_ate else None}
 
 
 @app.get("/api/pecuaria/leite/producao/consulta")
@@ -1721,17 +1762,21 @@ def resumo_completude_cadastral(fazenda_id: int,
     for animal in animais:
         ficha = por_animal.get(animal.id)
         faltantes = []
+        chaves_pendentes = []
         if not animal.data_nascimento:
             faltantes.append("Data de nascimento")
+            chaves_pendentes.append("data_nascimento")
         for atributo, rotulo in campos[1:]:
             if not ficha or not getattr(ficha, atributo, None):
                 faltantes.append(rotulo)
+                chaves_pendentes.append(atributo)
         if faltantes:
             pendentes.append({
                 "animal_id": animal.id,
                 "numero": animal.numero,
                 "apelido": animal.apelido,
                 "faltantes": faltantes,
+                "campos_pendentes": chaves_pendentes,
             })
         else:
             completos += 1
@@ -1866,6 +1911,7 @@ def criar_movimentacao_financeira(dados: MovimentacaoFinanceiraDados,
         data_movimento = date.fromisoformat(dados.data_movimento)
     except ValueError:
         raise HTTPException(status_code=400, detail="Data do lançamento inválida.")
+    exigir_competencia_aberta(db, fazenda_id, data_movimento)
     item = MovimentacaoFinanceiraLeite(
         fazenda_id=fazenda_id, tipo=tipo, categoria=categoria,
         descricao=descricao, valor=round(dados.valor, 2),
@@ -1909,6 +1955,7 @@ def atualizar_movimentacao_financeira(movimentacao_id: int, dados: MovimentacaoF
         data_movimento = date.fromisoformat(dados.data_movimento)
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Data do lançamento inválida.")
+    exigir_competencia_aberta(db, fazenda_id, data_movimento)
     item.tipo, item.status = tipo, status
     item.categoria, item.descricao = categoria, descricao
     item.valor, item.data_movimento = round(dados.valor, 2), data_movimento
@@ -1931,6 +1978,7 @@ def excluir_movimentacao_financeira(movimentacao_id: int, fazenda_id: int,
     ).first()
     if not item:
         raise HTTPException(status_code=404, detail="Lançamento não encontrado nesta propriedade.")
+    exigir_competencia_aberta(db, fazenda_id, item.data_movimento)
     registrar_auditoria(db, usuario.id, "movimentacao_financeira_excluida",
         "movimentacao_financeira_leite", item.id, fazenda_id,
         f"{item.tipo}: {item.descricao}; valor: {item.valor:.2f}; status: {item.status}")
@@ -2461,9 +2509,1144 @@ def registrar_preco_leite_recebido(dados: PrecoLeiteRecebidoDados,
 
 
 # ============================================================
+# ============================================================
+def exigir_competencia_aberta(db, fazenda_id, data_movimento):
+    competencia = data_movimento.strftime("%Y-%m")
+    fechado = db.query(FechamentoFinanceiro).filter(
+        FechamentoFinanceiro.fazenda_id == fazenda_id,
+        FechamentoFinanceiro.competencia == competencia,
+        FechamentoFinanceiro.status == "fechado"
+    ).first()
+    if fechado:
+        raise HTTPException(status_code=423, detail="Competência financeira fechada. Somente proprietário/administrador pode reabrir com justificativa.")
+
+# PACOTE DE GESTÃO RURAL 1.5.0 — APIs persistentes e integradas
+# ============================================================
+from database.models_rural import (
+    DietaLote, Piquete, ManejoPiquete, AtivoRural, ManutencaoAtivo,
+    TurnoEquipe, ContratoRural, MedicamentoLote, AplicacaoSanitaria,
+    CotacaoCompra, CustoRecria, RegraRecorrenciaFinanceira,
+    FechamentoFinanceiro, ConciliacaoFinanceira, RecorrenciaFinanceiraExecucao,
+)
+from pydantic import Field
+from sqlalchemy import func
+from decimal import Decimal
+from calendar import monthrange
+
+class DietaLoteIn(BaseModel):
+    lote_id: int
+    ingrediente: str
+    quantidade_kg_dia: float = Field(gt=0)
+    custo_kg: float = Field(ge=0)
+    animais: int = Field(gt=0)
+    sobra_kg_dia: float = Field(default=0, ge=0)
+    vigencia_inicio: str
+    vigencia_fim: Optional[str] = None
+
+class PiqueteIn(BaseModel):
+    nome: str
+    area_ha: float = Field(gt=0)
+    forrageira: str
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    altura_entrada_cm: Optional[float] = None
+    altura_saida_cm: Optional[float] = None
+
+class ManejoPiqueteIn(BaseModel):
+    tipo: str
+    lote_id: Optional[int] = None
+    data_entrada: Optional[str] = None
+    data_saida: Optional[str] = None
+    altura_entrada_cm: Optional[float] = None
+    altura_saida_cm: Optional[float] = None
+    descricao: Optional[str] = None
+
+class AtivoRuralIn(BaseModel):
+    nome: str
+    categoria: str
+    identificacao: Optional[str] = None
+    horimetro_atual: float = Field(default=0, ge=0)
+    intervalo_revisao_horas: Optional[float] = Field(default=None, gt=0)
+
+class ManutencaoIn(BaseModel):
+    tipo: str
+    horimetro: float = Field(ge=0)
+    data_manutencao: str
+    custo: float = Field(default=0, ge=0)
+    indisponibilidade_horas: float = Field(default=0, ge=0)
+    descricao: Optional[str] = None
+
+class TurnoIn(BaseModel):
+    colaborador: str
+    funcao: str
+    data_turno: str
+    inicio: str
+    fim: str
+    status: str = "planejado"
+    horas_extras: float = Field(default=0, ge=0)
+    checklist: Optional[dict] = None
+
+class ContratoIn(BaseModel):
+    tipo: str
+    contraparte: str
+    objeto: str
+    inicio: str
+    fim: str
+    reajuste_regra: Optional[str] = None
+    valor_referencia: Optional[float] = Field(default=None, ge=0)
+    obrigacoes: Optional[str] = None
+    documento_url: Optional[str] = None
+
+class MedicamentoLoteIn(BaseModel):
+    produto: str
+    fabricante: Optional[str] = None
+    lote_fabricante: str
+    validade: str
+    carencia_dias: Optional[int] = Field(default=None, ge=0)
+    quantidade: float = Field(gt=0)
+    unidade: str
+
+class AplicacaoSanitariaIn(BaseModel):
+    animal_id: Optional[int] = None
+    medicamento_lote_id: int
+    diagnostico: str
+    protocolo: Optional[str] = None
+    dose: float = Field(gt=0)
+    unidade: str
+    via: str
+    data_aplicacao: str
+    responsavel_tecnico: Optional[str] = None
+
+class CotacaoIn(BaseModel):
+    grupo_cotacao: str
+    item: str
+    fornecedor: str
+    quantidade: float = Field(gt=0)
+    unidade: str
+    preco_total: float = Field(ge=0)
+    frete: float = Field(default=0, ge=0)
+    prazo_entrega_dias: int = Field(default=0, ge=0)
+    prazo_pagamento_dias: int = Field(default=0, ge=0)
+    observacao: Optional[str] = None
+
+class CustoRecriaIn(BaseModel):
+    animal_id: int
+    fase: str
+    categoria_custo: str
+    descricao: str
+    valor: float = Field(ge=0)
+    data_custo: str
+
+class RecorrenciaIn(BaseModel):
+    tipo: str
+    categoria: str
+    descricao: str
+    valor: float = Field(gt=0)
+    periodicidade: str
+    proxima_data: str
+    contraparte: Optional[str] = None
+
+def _date(value):
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Data inválida. Use AAAA-MM-DD.")
+
+def _farm_item(db, model, item_id, fazenda_id):
+    item = db.query(model).filter(model.id == item_id, model.fazenda_id == fazenda_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Registro não encontrado nesta propriedade.")
+    return item
+
+@app.post("/api/gestao/dietas")
+def criar_dieta_lote(d: DietaLoteIn, fazenda_id: int, usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario, fazenda_id, db, escrita=True)
+    if not db.query(LoteRebanho).filter(LoteRebanho.id == d.lote_id, LoteRebanho.fazenda_id == fazenda_id, LoteRebanho.ativo == 1).first():
+        raise HTTPException(404, "Lote não encontrado nesta propriedade.")
+    ini, fim = _date(d.vigencia_inicio), _date(d.vigencia_fim) if d.vigencia_fim else None
+    if fim and fim < ini: raise HTTPException(400, "Fim da vigência anterior ao início.")
+    if d.sobra_kg_dia > d.quantidade_kg_dia:
+        raise HTTPException(400, "Sobra estimada não pode superar a quantidade fornecida.")
+    x=DietaLote(fazenda_id=fazenda_id,lote_id=d.lote_id,ingrediente=d.ingrediente.strip(),quantidade_kg_dia=d.quantidade_kg_dia,custo_kg=d.custo_kg,animais=d.animais,sobra_kg_dia=d.sobra_kg_dia,vigencia_inicio=ini,vigencia_fim=fim,registrado_por=usuario.id)
+    db.add(x); db.commit(); db.refresh(x)
+    return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/iofc")
+def diagnostico_iofc(fazenda_id: int, inicio: str, fim: str, usuario: Usuario = Depends(obter_usuario_atual), db: Session = Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    di,df=_date(inicio),_date(fim)
+    if df<di or (df-di).days>366: raise HTTPException(400,"Período inválido (máximo de 367 dias).")
+    dietas=db.query(DietaLote).filter(DietaLote.fazenda_id==fazenda_id,DietaLote.vigencia_inicio<=df).filter((DietaLote.vigencia_fim.is_(None))|(DietaLote.vigencia_fim>=di)).all()
+    resultado=[]
+    for lote in db.query(LoteRebanho).filter(LoteRebanho.fazenda_id==fazenda_id,LoteRebanho.ativo==1).all():
+        ds=[d for d in dietas if d.lote_id==lote.id]
+        if not ds: continue
+        dias=(df-di).days+1
+        custo_total=0.0
+        for dieta in ds:
+            sobreposicao_inicio=max(di,dieta.vigencia_inicio)
+            sobreposicao_fim=min(df,dieta.vigencia_fim or df)
+            dias_vigentes=max(0,(sobreposicao_fim-sobreposicao_inicio).days+1)
+            custo_diario=max(0.0,float(dieta.quantidade_kg_dia-dieta.sobra_kg_dia))*float(dieta.custo_kg)
+            custo_total += custo_diario*dias_vigentes
+        animais=max(d.animais for d in ds)
+        animais_no_lote=db.query(AnimalLoteEvento.animal_id).filter(
+            AnimalLoteEvento.fazenda_id==fazenda_id,
+            AnimalLoteEvento.lote_id==lote.id,
+            AnimalLoteEvento.data_entrada<=ProducaoLeite.data_producao
+        ).filter(
+            (AnimalLoteEvento.data_saida.is_(None)) |
+            (AnimalLoteEvento.data_saida>=ProducaoLeite.data_producao)
+        )
+        litros=db.query(func.coalesce(func.sum(ProducaoLeite.litros),0)).filter(
+            ProducaoLeite.fazenda_id==fazenda_id,
+            ProducaoLeite.tipo_coleta=="individual",
+            ProducaoLeite.animal_id.in_(animais_no_lote),
+            ProducaoLeite.data_producao>=di,
+            ProducaoLeite.data_producao<=df
+        ).scalar() or 0
+        precos=db.query(PrecoLeiteRecebido).filter(PrecoLeiteRecebido.fazenda_id==fazenda_id,PrecoLeiteRecebido.competencia>=di.replace(day=1),PrecoLeiteRecebido.competencia<=df.replace(day=1)).all()
+        precos_validos=[p for p in precos if p.preco_litro is not None and float(p.preco_litro)>0]
+        preco_medio=(sum(float(p.preco_litro)*(float(p.volume_litros) if p.volume_litros else 1) for p in precos_validos)/sum((float(p.volume_litros) if p.volume_litros else 1) for p in precos_validos)) if precos_validos else None
+        receita_estimada=float(litros)*preco_medio if preco_medio is not None else None
+        iofc=(receita_estimada-custo_total) if receita_estimada is not None else None
+        resultado.append({"lote_id":lote.id,"lote":lote.nome,"dias":dias,"animais_informados":animais,"custo_dieta_estimado":round(custo_total,2),"litros_individuais_registrados":round(float(litros),2),"custo_dieta_por_litro":round(custo_total/float(litros),4) if litros else None,"preco_medio_leite_fazenda":round(preco_medio,4) if preco_medio is not None else None,"receita_leite_estimada":round(receita_estimada,2) if receita_estimada is not None else None,"iofc_estimado":round(iofc,2) if iofc is not None else None,"observacao":"IOFC estimado usa preço médio do leite da propriedade no período e produção individual atribuída ao lote. Sem preço registrado, IOFC fica indisponível; custos não informados não são presumidos."})
+    return {"periodo":{"inicio":di.isoformat(),"fim":df.isoformat()},"lotes":resultado}
+
+@app.post("/api/gestao/piquetes")
+def criar_piquete(d:PiqueteIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    if (d.latitude is None) != (d.longitude is None): raise HTTPException(400,"Informe latitude e longitude juntas.")
+    x=Piquete(fazenda_id=fazenda_id,nome=d.nome.strip(),area_ha=d.area_ha,forrageira=d.forrageira.strip(),latitude=d.latitude,longitude=d.longitude,altura_entrada_cm=d.altura_entrada_cm,altura_saida_cm=d.altura_saida_cm)
+    db.add(x)
+    try: db.commit()
+    except Exception: db.rollback(); raise HTTPException(409,"Nome de piquete já cadastrado ou dados inválidos.")
+    db.refresh(x); return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/piquetes")
+def listar_piquetes(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    itens=db.query(Piquete).filter(Piquete.fazenda_id==fazenda_id,Piquete.ativo==True).order_by(Piquete.nome).all()
+    hoje=data_atual_brasilia()
+    saida=[]
+    for p in itens:
+        ultimo=db.query(ManejoPiquete).filter(ManejoPiquete.fazenda_id==fazenda_id,ManejoPiquete.piquete_id==p.id,ManejoPiquete.tipo=="pastejo").order_by(ManejoPiquete.data_saida.desc()).first()
+        descanso=(hoje-ultimo.data_saida).days if ultimo and ultimo.data_saida else None
+        saida.append({"id":p.id,"nome":p.nome,"area_ha":float(p.area_ha),"forrageira":p.forrageira,"latitude":float(p.latitude) if p.latitude is not None else None,"longitude":float(p.longitude) if p.longitude is not None else None,"ultimo_pastejo_fim":ultimo.data_saida.isoformat() if ultimo and ultimo.data_saida else None,"dias_descanso":descanso})
+    return {"piquetes":saida}
+
+@app.post("/api/gestao/piquetes/{piquete_id}/manejos")
+def registrar_manejo_piquete(piquete_id:int,d:ManejoPiqueteIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True); p=_farm_item(db,Piquete,piquete_id,fazenda_id)
+    if d.tipo not in {"pastejo","adubacao","calagem","rocada","irrigacao","outro"}: raise HTTPException(400,"Tipo de manejo inválido.")
+    en=_date(d.data_entrada) if d.data_entrada else None; sa=_date(d.data_saida) if d.data_saida else None
+    if en and sa and sa<en: raise HTTPException(400,"Saída anterior à entrada.")
+    if d.lote_id and not db.query(LoteRebanho).filter(LoteRebanho.id==d.lote_id,LoteRebanho.fazenda_id==fazenda_id).first(): raise HTTPException(404,"Lote não encontrado.")
+    x=ManejoPiquete(fazenda_id=fazenda_id,piquete_id=p.id,lote_id=d.lote_id,tipo=d.tipo,data_entrada=en,data_saida=sa,altura_entrada_cm=d.altura_entrada_cm,altura_saida_cm=d.altura_saida_cm,descricao=d.descricao,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.post("/api/gestao/ativos")
+def criar_ativo(d:AtivoRuralIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    x=AtivoRural(fazenda_id=fazenda_id,nome=d.nome.strip(),categoria=d.categoria.strip(),identificacao=d.identificacao,horimetro_atual=d.horimetro_atual,intervalo_revisao_horas=d.intervalo_revisao_horas,proxima_revisao_horimetro=(d.horimetro_atual+d.intervalo_revisao_horas) if d.intervalo_revisao_horas else None)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/animais")
+def listar_animais_gestao(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(AnimalLeite).filter(
+        AnimalLeite.fazenda_id==fazenda_id,
+        AnimalLeite.ativo==1
+    ).order_by(AnimalLeite.numero.asc()).all()
+    return {"animais":[{"id":x.id,"numero":x.numero,"apelido":x.apelido,"situacao":x.situacao} for x in rows]}
+
+
+@app.get("/api/gestao/ativos")
+def listar_ativos(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(AtivoRural).filter(AtivoRural.fazenda_id==fazenda_id,AtivoRural.ativo==True).all()
+    return {"ativos":[{"id":x.id,"nome":x.nome,"categoria":x.categoria,"horimetro_atual":float(x.horimetro_atual),"proxima_revisao_horimetro":float(x.proxima_revisao_horimetro) if x.proxima_revisao_horimetro is not None else None,"revisao_pendente":x.proxima_revisao_horimetro is not None and float(x.horimetro_atual)>=float(x.proxima_revisao_horimetro)} for x in rows]}
+
+@app.post("/api/gestao/ativos/{ativo_id}/manutencoes")
+def registrar_manutencao(ativo_id:int,d:ManutencaoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True);a=_farm_item(db,AtivoRural,ativo_id,fazenda_id)
+    if d.horimetro<float(a.horimetro_atual): raise HTTPException(400,"Horímetro não pode regredir.")
+    x=ManutencaoAtivo(fazenda_id=fazenda_id,ativo_id=a.id,tipo=d.tipo,horimetro=d.horimetro,data_manutencao=_date(d.data_manutencao),custo=d.custo,indisponibilidade_horas=d.indisponibilidade_horas,descricao=d.descricao,registrado_por=usuario.id)
+    a.horimetro_atual=d.horimetro
+    if a.intervalo_revisao_horas: a.proxima_revisao_horimetro=d.horimetro+a.intervalo_revisao_horas
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id,"proxima_revisao_horimetro":float(a.proxima_revisao_horimetro) if a.proxima_revisao_horimetro else None}
+
+@app.post("/api/gestao/turnos")
+def criar_turno(d:TurnoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    dia=_date(d.data_turno)
+    if not d.colaborador.strip() or not d.funcao.strip():
+        raise HTTPException(400,"Informe colaborador e função.")
+    for h in (d.inicio,d.fim):
+        try:
+            datetime.strptime(h,"%H:%M")
+        except ValueError:
+            raise HTTPException(400,"Horários devem usar HH:MM.")
+    if d.inicio==d.fim:
+        raise HTTPException(400,"Turno não pode ter duração zero.")
+    if d.status not in {"planejado","realizado","falta","folga"}:
+        raise HTTPException(400,"Status de turno inválido.")
+    x=TurnoEquipe(
+        fazenda_id=fazenda_id,
+        colaborador=d.colaborador.strip(),
+        funcao=d.funcao.strip(),
+        data_turno=dia,
+        inicio=d.inicio,
+        fim=d.fim,
+        status=d.status,
+        horas_extras=d.horas_extras,
+        checklist_json=json.dumps(d.checklist,ensure_ascii=False) if d.checklist else None,
+        registrado_por=usuario.id
+    )
+    db.add(x)
+    db.commit()
+    db.refresh(x)
+    return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/turnos")
+def listar_turnos(fazenda_id:int,inicio:str,fim:str,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);di,df=_date(inicio),_date(fim)
+    if df<di or (df-di).days>92: raise HTTPException(400,"Período inválido.")
+    rows=db.query(TurnoEquipe).filter(TurnoEquipe.fazenda_id==fazenda_id,TurnoEquipe.data_turno>=di,TurnoEquipe.data_turno<=df).order_by(TurnoEquipe.data_turno,TurnoEquipe.inicio).all()
+    return {"turnos":[{"id":x.id,"colaborador":x.colaborador,"funcao":x.funcao,"data":x.data_turno.isoformat(),"inicio":x.inicio,"fim":x.fim,"status":x.status,"horas_extras":float(x.horas_extras)} for x in rows]}
+
+@app.post("/api/gestao/contratos")
+def criar_contrato(d:ContratoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True);ini,fim=_date(d.inicio),_date(d.fim)
+    if fim<ini: raise HTTPException(400,"Vigência final anterior à inicial.")
+    if d.documento_url and not d.documento_url.startswith("https://"): raise HTTPException(400,"Documento deve usar endereço HTTPS.")
+    x=ContratoRural(fazenda_id=fazenda_id,tipo=d.tipo,contraparte=d.contraparte.strip(),objeto=d.objeto.strip(),inicio=ini,fim=fim,reajuste_regra=d.reajuste_regra,valor_referencia=d.valor_referencia,obrigacoes=d.obrigacoes,documento_url=d.documento_url,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/contratos")
+def listar_contratos(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);hoje=data_atual_brasilia()
+    rows=db.query(ContratoRural).filter(ContratoRural.fazenda_id==fazenda_id).order_by(ContratoRural.fim).all()
+    return {"contratos":[{"id":x.id,"tipo":x.tipo,"contraparte":x.contraparte,"objeto":x.objeto,"inicio":x.inicio.isoformat(),"fim":x.fim.isoformat(),"dias_para_vencer":(x.fim-hoje).days,"status":x.status,"valor_referencia":float(x.valor_referencia) if x.valor_referencia is not None else None} for x in rows]}
+
+@app.post("/api/gestao/sanidade/medicamentos")
+def criar_lote_medicamento(d:MedicamentoLoteIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True);validade=_date(d.validade)
+    if validade<data_atual_brasilia(): raise HTTPException(400,"Não é permitido cadastrar lote já vencido como estoque disponível.")
+    x=MedicamentoLote(fazenda_id=fazenda_id,produto=d.produto.strip(),fabricante=d.fabricante,lote_fabricante=d.lote_fabricante.strip(),validade=validade,carencia_dias=d.carencia_dias,quantidade=d.quantidade,unidade=d.unidade.strip())
+    db.add(x)
+    try: db.commit()
+    except Exception: db.rollback();raise HTTPException(409,"Lote de fabricante já cadastrado para este produto.")
+    db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.post("/api/gestao/sanidade/aplicacoes")
+def registrar_aplicacao_sanitaria(d:AplicacaoSanitariaIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    l=db.query(MedicamentoLote).filter(
+        MedicamentoLote.id==d.medicamento_lote_id,
+        MedicamentoLote.fazenda_id==fazenda_id
+    ).with_for_update().first()
+    if not l: raise HTTPException(404,"Lote de medicamento não encontrado nesta propriedade.")
+    data=_date(d.data_aplicacao)
+    if data>data_atual_brasilia(): raise HTTPException(400,"Não é permitido registrar aplicação sanitária em data futura.")
+    if l.validade<data: raise HTTPException(400,"Medicamento vencido na data da aplicação.")
+    if l.unidade.strip().casefold()!=d.unidade.strip().casefold():
+        raise HTTPException(400,"A unidade da dose deve ser igual à unidade cadastrada no estoque.")
+    if float(l.quantidade)<d.dose: raise HTTPException(409,"Estoque insuficiente para a dose informada.")
+    if d.animal_id and not db.query(AnimalLeite).filter(AnimalLeite.id==d.animal_id,AnimalLeite.fazenda_id==fazenda_id).first(): raise HTTPException(404,"Animal não encontrado nesta propriedade.")
+    carencia=(data+timedelta(days=l.carencia_dias)) if l.carencia_dias is not None else None
+    l.quantidade=float(l.quantidade)-d.dose
+    x=AplicacaoSanitaria(fazenda_id=fazenda_id,animal_id=d.animal_id,medicamento_lote_id=l.id,diagnostico=d.diagnostico,protocolo=d.protocolo,dose=d.dose,unidade=d.unidade,via=d.via,data_aplicacao=data,carencia_ate=carencia,responsavel_tecnico=d.responsavel_tecnico,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id,"carencia_ate":carencia.isoformat() if carencia else None,"estoque_restante":float(l.quantidade)}
+
+@app.get("/api/gestao/sanidade/medicamentos")
+def listar_medicamentos_gestao(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    hoje=data_atual_brasilia()
+    rows=db.query(MedicamentoLote).filter(
+        MedicamentoLote.fazenda_id==fazenda_id,
+        MedicamentoLote.quantidade>0
+    ).order_by(MedicamentoLote.validade.asc(),MedicamentoLote.produto.asc()).all()
+    return {"medicamentos":[{"id":x.id,"produto":x.produto,"lote":x.lote_fabricante,"quantidade":float(x.quantidade),"unidade":x.unidade,"validade":x.validade.isoformat(),"carencia_dias":x.carencia_dias,"vencido":x.validade<hoje} for x in rows]}
+
+
+@app.get("/api/gestao/sanidade/alertas")
+def alertas_sanidade(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);hoje=data_atual_brasilia()
+    lots=db.query(MedicamentoLote).filter(MedicamentoLote.fazenda_id==fazenda_id,MedicamentoLote.validade<=hoje+timedelta(days=60)).all()
+    apps=db.query(AplicacaoSanitaria).filter(AplicacaoSanitaria.fazenda_id==fazenda_id,AplicacaoSanitaria.carencia_ate>=hoje).all()
+    return {"lotes_proximos_validade":[{"id":x.id,"produto":x.produto,"lote":x.lote_fabricante,"validade":x.validade.isoformat(),"quantidade":float(x.quantidade)} for x in lots],"carencias_ativas":[{"id":x.id,"animal_id":x.animal_id,"diagnostico":x.diagnostico,"carencia_ate":x.carencia_ate.isoformat()} for x in apps]}
+
+@app.post("/api/gestao/compras/cotacoes")
+def criar_cotacao(d:CotacaoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    x=CotacaoCompra(fazenda_id=fazenda_id,grupo_cotacao=d.grupo_cotacao.strip(),item=d.item.strip(),fornecedor=d.fornecedor.strip(),quantidade=d.quantidade,unidade=d.unidade,preco_total=d.preco_total,frete=d.frete,prazo_entrega_dias=d.prazo_entrega_dias,prazo_pagamento_dias=d.prazo_pagamento_dias,observacao=d.observacao,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id,"custo_unitario_entregue":round((d.preco_total+d.frete)/d.quantidade,4)}
+
+@app.get("/api/gestao/compras/cotacoes/{grupo_cotacao}")
+def comparar_cotacoes(grupo_cotacao:str,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);rows=db.query(CotacaoCompra).filter(CotacaoCompra.fazenda_id==fazenda_id,CotacaoCompra.grupo_cotacao==grupo_cotacao).all()
+    return {"grupo":grupo_cotacao,"cotacoes":sorted([{"id":x.id,"item":x.item,"fornecedor":x.fornecedor,"quantidade":float(x.quantidade),"unidade":x.unidade,"preco_total":float(x.preco_total),"frete":float(x.frete),"custo_unitario_entregue":round((float(x.preco_total)+float(x.frete))/float(x.quantidade),4),"prazo_entrega_dias":x.prazo_entrega_dias,"prazo_pagamento_dias":x.prazo_pagamento_dias} for x in rows],key=lambda x:x["custo_unitario_entregue"])}
+
+@app.post("/api/gestao/recria/custos")
+def criar_custo_recria(d:CustoRecriaIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    if not db.query(AnimalLeite).filter(AnimalLeite.id==d.animal_id,AnimalLeite.fazenda_id==fazenda_id).first(): raise HTTPException(404,"Animal não encontrado.")
+    x=CustoRecria(fazenda_id=fazenda_id,animal_id=d.animal_id,fase=d.fase,categoria_custo=d.categoria_custo,descricao=d.descricao,valor=d.valor,data_custo=_date(d.data_custo),registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/recria/resumo")
+def resumo_recria(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(CustoRecria).filter(CustoRecria.fazenda_id==fazenda_id).all();por={}
+    for x in rows:
+        k=str(x.animal_id);v=por.setdefault(k,{"animal_id":x.animal_id,"custo_acumulado":0.0,"quantidade_lancamentos":0,"fases":{}})
+        v["custo_acumulado"]+=float(x.valor);v["quantidade_lancamentos"]+=1;v["fases"][x.fase]=v["fases"].get(x.fase,0)+float(x.valor)
+    return {"animais":list(por.values()),"total_registrado":round(sum(v["custo_acumulado"] for v in por.values()),2),"observacao":"Custo acumulado considera apenas os custos lançados; não estima custos ausentes nem preço de mercado."}
+
+@app.post("/api/financeiro/leite/recorrencias")
+def criar_recorrencia(d:RecorrenciaIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    if d.tipo not in {"receita","despesa"} or d.periodicidade not in {"mensal","semanal","anual"}: raise HTTPException(400,"Tipo ou periodicidade inválidos.")
+    x=RegraRecorrenciaFinanceira(fazenda_id=fazenda_id,tipo=d.tipo,categoria=d.categoria,descricao=d.descricao,valor=d.valor,periodicidade=d.periodicidade,proxima_data=_date(d.proxima_data),contraparte=d.contraparte,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.post("/api/financeiro/leite/recorrencias/{regra_id}/gerar")
+def gerar_recorrencia(regra_id:int,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    r=db.query(RegraRecorrenciaFinanceira).filter(
+        RegraRecorrenciaFinanceira.id==regra_id,
+        RegraRecorrenciaFinanceira.fazenda_id==fazenda_id
+    ).with_for_update().first()
+    if not r: raise HTTPException(404,"Recorrência não encontrada nesta propriedade.")
+    if not r.ativa: raise HTTPException(409,"Recorrência inativa.")
+    if db.query(RecorrenciaFinanceiraExecucao).filter(
+        RecorrenciaFinanceiraExecucao.regra_id==r.id,
+        RecorrenciaFinanceiraExecucao.data_ocorrencia==r.proxima_data
+    ).first():
+        raise HTTPException(409,"Esta ocorrência da recorrência já foi gerada.")
+    hoje=data_atual_brasilia()
+    if r.proxima_data>hoje: raise HTTPException(409,"A próxima ocorrência ainda não venceu.")
+    fechamento=db.query(FechamentoFinanceiro).filter(FechamentoFinanceiro.fazenda_id==fazenda_id,FechamentoFinanceiro.competencia==r.proxima_data.strftime("%Y-%m"),FechamentoFinanceiro.status=="fechado").first()
+    if fechamento: raise HTTPException(423,"Competência fechada; reabra-a com autorização antes de lançar.")
+    x=MovimentacaoFinanceiraLeite(fazenda_id=fazenda_id,tipo=r.tipo,categoria=r.categoria,descricao=r.descricao,valor=float(r.valor),data_movimento=r.proxima_data,status="previsto",contraparte=r.contraparte,registrado_por=usuario.id)
+    if r.periodicidade=="semanal": r.proxima_data+=timedelta(days=7)
+    elif r.periodicidade=="mensal":
+        y,m=r.proxima_data.year,r.proxima_data.month+1
+        if m==13:y,m=y+1,1
+        r.proxima_data=r.proxima_data.replace(year=y,month=m,day=min(r.proxima_data.day,monthrange(y,m)[1]))
+    else:r.proxima_data=r.proxima_data.replace(year=r.proxima_data.year+1)
+    db.add(x)
+    db.flush()
+    db.add(RecorrenciaFinanceiraExecucao(
+        fazenda_id=fazenda_id,
+        regra_id=r.id,
+        data_ocorrencia=x.data_movimento,
+        movimentacao_id=x.id,
+        registrado_por=usuario.id
+    ))
+    from sqlalchemy.exc import IntegrityError
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"A ocorrência já foi processada por outra sessão; atualize a recorrência.")
+    db.refresh(x)
+    return {"ok":True,"movimentacao_id":x.id,"proxima_data":r.proxima_data.isoformat()}
+
+@app.post("/api/financeiro/leite/fechamentos/{competencia}")
+def fechar_competencia(competencia:str,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    vinc=validar_acesso_leite(usuario,fazenda_id,db,True)
+    if vinc.papel not in {"proprietario","administrador"}: raise HTTPException(403,"Somente proprietário ou administrador fecha competência.")
+    try: datetime.strptime(competencia,"%Y-%m")
+    except ValueError: raise HTTPException(400,"Competência deve estar em AAAA-MM.")
+    x=db.query(FechamentoFinanceiro).filter(FechamentoFinanceiro.fazenda_id==fazenda_id,FechamentoFinanceiro.competencia==competencia).first()
+    if x and x.status=="fechado": raise HTTPException(409,"Competência já está fechada.")
+    if x:x.status="fechado";x.fechado_por=usuario.id;x.fechado_em=datetime.utcnow()
+    else:x=FechamentoFinanceiro(fazenda_id=fazenda_id,competencia=competencia,status="fechado",fechado_por=usuario.id);db.add(x)
+    db.add(RegistroAuditoria(fazenda_id=fazenda_id,ator_usuario_id=usuario.id,acao="competencia_fechada",entidade="fechamento_financeiro",detalhes=competencia))
+    db.commit();return {"ok":True,"competencia":competencia,"status":"fechado"}
+
+@app.post("/api/financeiro/leite/fechamentos/{competencia}/reabrir")
+def reabrir_competencia(competencia:str,motivo:str,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    vinc=validar_acesso_leite(usuario,fazenda_id,db,True)
+    if vinc.papel not in {"proprietario","administrador"}: raise HTTPException(403,"Somente proprietário ou administrador pode reabrir.")
+    x=db.query(FechamentoFinanceiro).filter(FechamentoFinanceiro.fazenda_id==fazenda_id,FechamentoFinanceiro.competencia==competencia,FechamentoFinanceiro.status=="fechado").first()
+    if not x: raise HTTPException(404,"Fechamento não encontrado.")
+    if len(motivo.strip())<10: raise HTTPException(400,"Justificativa de reabertura deve ter pelo menos 10 caracteres.")
+    x.status="reaberto";x.reaberto_por=usuario.id;x.reaberto_em=datetime.utcnow();x.motivo_reabertura=motivo.strip()
+    db.add(RegistroAuditoria(fazenda_id=fazenda_id,ator_usuario_id=usuario.id,acao="competencia_reaberta",entidade="fechamento_financeiro",entidade_id=str(x.id),detalhes=motivo.strip()))
+    db.commit();return {"ok":True,"competencia":competencia,"status":"reaberto"}
+
+@app.get("/api/financeiro/leite/conciliacoes/pendentes")
+def listar_movimentacoes_pendentes_conciliacao(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    conciliadas=db.query(ConciliacaoFinanceira.movimentacao_id).filter(
+        ConciliacaoFinanceira.fazenda_id==fazenda_id
+    )
+    rows=db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.fazenda_id==fazenda_id,
+        MovimentacaoFinanceiraLeite.status=="realizado",
+        ~MovimentacaoFinanceiraLeite.id.in_(conciliadas)
+    ).order_by(MovimentacaoFinanceiraLeite.data_movimento.desc()).limit(100).all()
+    return {"movimentacoes":[{"id":x.id,"data":x.data_movimento.isoformat(),"tipo":x.tipo,"categoria":x.categoria,"descricao":x.descricao,"valor":float(x.valor),"contraparte":x.contraparte} for x in rows]}
+
+
+@app.post("/api/financeiro/leite/conciliacoes")
+def conciliar_movimentacao(movimentacao_id:int,data_extrato:str,valor_extrato:float,referencia_extrato:Optional[str]=None,fazenda_id:int=0,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    from math import isfinite
+    if not isfinite(valor_extrato): raise HTTPException(400,"Valor do extrato deve ser um número finito.")
+    m=db.query(MovimentacaoFinanceiraLeite).filter(
+        MovimentacaoFinanceiraLeite.id==movimentacao_id,
+        MovimentacaoFinanceiraLeite.fazenda_id==fazenda_id
+    ).with_for_update().first()
+    if not m: raise HTTPException(404,"Movimentação não encontrada nesta propriedade.")
+    if m.status!="realizado": raise HTTPException(409,"Somente movimentações realizadas podem ser conciliadas.")
+    exigir_competencia_aberta(db,fazenda_id,m.data_movimento)
+    if abs(abs(float(m.valor))-abs(valor_extrato))>0.01: raise HTTPException(409,"Valor do extrato diverge do lançamento; confira antes de conciliar.")
+    if db.query(ConciliacaoFinanceira).filter(ConciliacaoFinanceira.movimentacao_id==m.id).first(): raise HTTPException(409,"Movimentação já conciliada.")
+    x=ConciliacaoFinanceira(fazenda_id=fazenda_id,movimentacao_id=m.id,data_extrato=_date(data_extrato),valor_extrato=valor_extrato,referencia_extrato=referencia_extrato,conciliado_por=usuario.id)
+    db.add(x)
+    from sqlalchemy.exc import IntegrityError
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Movimentação já conciliada por outra sessão.")
+    return {"ok":True,"movimentacao_id":m.id,"conciliado":True}
+
+@app.get("/api/pecuaria/leite/ranking-inteligente")
+def ranking_inteligente(fazenda_id:int,criterio:str="volume",inicio:Optional[str]=None,fim:Optional[str]=None,lote_id:Optional[int]=None,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    criterios={"volume","media_dia","persistencia","sanidade","dias_lactacao","receita","margem"}
+    if criterio not in criterios: raise HTTPException(400,"Critério de ranking inválido.")
+    di=_date(inicio) if inicio else data_atual_brasilia()-timedelta(days=29);df=_date(fim) if fim else data_atual_brasilia()
+    if df<di or (df-di).days>366: raise HTTPException(400,"Período inválido.")
+    if lote_id and not db.query(LoteRebanho).filter(LoteRebanho.id==lote_id,LoteRebanho.fazenda_id==fazenda_id).first():raise HTTPException(404,"Lote não encontrado.")
+    precos=db.query(PrecoLeiteRecebido).filter(PrecoLeiteRecebido.fazenda_id==fazenda_id,PrecoLeiteRecebido.competencia>=di.replace(day=1),PrecoLeiteRecebido.competencia<=df.replace(day=1)).all()
+    den=sum(float(p.volume_litros) if p.volume_litros else 1 for p in precos)
+    preco_medio=sum(float(p.preco_litro)*(float(p.volume_litros) if p.volume_litros else 1) for p in precos)/den if den else None
+    animais=db.query(AnimalLeite).filter(AnimalLeite.fazenda_id==fazenda_id,AnimalLeite.ativo==1).all();out=[]
+    for a in animais:
+        lotes=db.query(AnimalLoteEvento).filter(AnimalLoteEvento.fazenda_id==fazenda_id,AnimalLoteEvento.animal_id==a.id,AnimalLoteEvento.data_entrada<=df).filter((AnimalLoteEvento.data_saida.is_(None))|(AnimalLoteEvento.data_saida>=di)).all()
+        if lote_id and not any(x.lote_id==lote_id for x in lotes):continue
+        vals=db.query(func.coalesce(func.sum(ProducaoLeite.litros),0),func.count(func.distinct(ProducaoLeite.data_producao))).filter(ProducaoLeite.fazenda_id==fazenda_id,ProducaoLeite.animal_id==a.id,ProducaoLeite.tipo_coleta=="individual",ProducaoLeite.data_producao>=di,ProducaoLeite.data_producao<=df).first()
+        ev=db.query(func.count(EventoZootecnicoLeite.id)).filter(EventoZootecnicoLeite.fazenda_id==fazenda_id,EventoZootecnicoLeite.animal_id==a.id,EventoZootecnicoLeite.categoria=="sanidade",EventoZootecnicoLeite.data_evento>=di,EventoZootecnicoLeite.data_evento<=df).scalar() or 0
+        parto=db.query(EventoZootecnicoLeite).filter(EventoZootecnicoLeite.fazenda_id==fazenda_id,EventoZootecnicoLeite.animal_id==a.id,EventoZootecnicoLeite.categoria=="reproducao",EventoZootecnicoLeite.data_evento<=df,func.lower(EventoZootecnicoLeite.evento).like("%parto%")).order_by(EventoZootecnicoLeite.data_evento.desc()).first()
+        dias_lactacao=(df-parto.data_evento).days if parto else None
+        custo_dieta=0.0;tem_dieta=False
+        for vinculo in lotes:
+            for dieta in db.query(DietaLote).filter(DietaLote.fazenda_id==fazenda_id,DietaLote.lote_id==vinculo.lote_id,DietaLote.vigencia_inicio<=df).filter((DietaLote.vigencia_fim.is_(None))|(DietaLote.vigencia_fim>=di)).all():
+                ini=max(di,vinculo.data_entrada,dieta.vigencia_inicio);fim_v=min(df,vinculo.data_saida or df,dieta.vigencia_fim or df)
+                dias=max(0,(fim_v-ini).days+1)
+                if dias:
+                    custo_dieta += max(0,float(dieta.quantidade_kg_dia-dieta.sobra_kg_dia))*float(dieta.custo_kg)/max(1,dieta.animais)*dias
+                    tem_dieta=True
+        total=float(vals[0] or 0);n=int(vals[1] or 0)
+        receita=total*preco_medio if preco_medio is not None else None
+        margem=receita-custo_dieta if receita is not None and tem_dieta else None
+        out.append({"animal_id":a.id,"numero":a.numero,"apelido":a.apelido,"litros":round(total,2),"dias_com_registro":n,"media_por_dia_registrado":round(total/n,2) if n else None,"dias_em_lactacao":dias_lactacao,"eventos_sanitarios":ev,"preco_medio_leite":round(preco_medio,4) if preco_medio is not None else None,"receita_estimada":round(receita,2) if receita is not None else None,"custo_dieta_estimado":round(custo_dieta,2) if tem_dieta else None,"margem_apos_dieta_estimada":round(margem,2) if margem is not None else None})
+    key={"volume":lambda x:x["litros"],"media_dia":lambda x:x["media_por_dia_registrado"] or -1,"persistencia":lambda x:x["dias_com_registro"],"sanidade":lambda x:-x["eventos_sanitarios"],"dias_lactacao":lambda x:x["dias_em_lactacao"] if x["dias_em_lactacao"] is not None else -1,"receita":lambda x:x["receita_estimada"] if x["receita_estimada"] is not None else -1,"margem":lambda x:x["margem_apos_dieta_estimada"] if x["margem_apos_dieta_estimada"] is not None else -1}[criterio]
+    out.sort(key=key,reverse=True)
+    return {"criterio":criterio,"lote_id":lote_id,"ranking":out,"observacao":"Receita usa preço médio registrado da propriedade. Margem após dieta só aparece quando há preço e dieta vigente atribuível ao lote. Persistência continua representada por dias com registro, não por curva de lactação; eventos sanitários são contagem, não gravidade."}
+
+@app.get("/api/dashboard/variacoes")
+def dashboard_variacoes(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    hoje=data_atual_brasilia();inicio=hoje-timedelta(days=6);ant_ini=hoje-timedelta(days=13);ant_fim=hoje-timedelta(days=7)
+    def soma(model,field,di,df,**filters):
+        q=db.query(func.coalesce(func.sum(field),0)).filter(model.fazenda_id==fazenda_id,model.data_producao>=di,model.data_producao<=df) if model is ProducaoLeite else db.query(func.coalesce(func.sum(field),0)).filter(model.fazenda_id==fazenda_id,model.data_movimento>=di,model.data_movimento<=df)
+        for k,v in filters.items():q=q.filter(getattr(model,k)==v)
+        return float(q.scalar() or 0)
+    atual=soma(ProducaoLeite,ProducaoLeite.litros,inicio,hoje,tipo_coleta="individual");anterior=soma(ProducaoLeite,ProducaoLeite.litros,ant_ini,ant_fim,tipo_coleta="individual")
+    rec=soma(MovimentacaoFinanceiraLeite,MovimentacaoFinanceiraLeite.valor,inicio,hoje,tipo="receita",status="realizado");des=soma(MovimentacaoFinanceiraLeite,MovimentacaoFinanceiraLeite.valor,inicio,hoje,tipo="despesa",status="realizado")
+    def pct(a,b):return round((a-b)/b*100,2) if b else None
+    return {"periodo_atual":{"inicio":inicio.isoformat(),"fim":hoje.isoformat()},"periodo_anterior":{"inicio":ant_ini.isoformat(),"fim":ant_fim.isoformat()},"producao_individual":{"atual":atual,"anterior":anterior,"variacao_percentual":pct(atual,anterior)},"financeiro":{"receitas_realizadas":rec,"despesas_realizadas":des,"saldo":round(rec-des,2)},"avisos":["Variações são descritivas; não atribuem causalidade.","Produção coletiva não é somada à individual para evitar dupla contagem."]}
+
+
+
+# ============================================================
+# SIMULADOR — COMPARAÇÃO OPERACIONAL E METAS REVERSAS
+# ============================================================
+class MetaReversaDados(BaseModel):
+    meta_mensal: float = Field(gt=0)
+    dias_operacao: int = Field(gt=0, le=31)
+    vacas_lactacao: int = Field(gt=0)
+    preco_litro: float = Field(gt=0)
+    custo_fixo_mensal: float = Field(ge=0)
+    custo_variavel_litro: float = Field(ge=0)
+    producao_atual_litros_dia: float = Field(ge=0)
+
+class CenarioOperacionalDados(BaseModel):
+    nome: str
+    litros_dia: float = Field(ge=0)
+    preco_litro: float = Field(ge=0)
+    custo_variavel_litro: float = Field(ge=0)
+    custo_fixo_mensal: float = Field(ge=0)
+    outros_custos_mensais: float = Field(default=0, ge=0)
+
+@app.post("/api/simulador/meta-reversa")
+def simulador_meta_reversa(d:MetaReversaDados,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    if d.preco_litro<=d.custo_variavel_litro:
+        litros_necessarios=None
+        aviso="Preço por litro precisa superar o custo variável por litro para existir ponto de cobertura finito."
+    else:
+        margem_litro=d.preco_litro-d.custo_variavel_litro
+        litros_necessarios=(d.meta_mensal+d.custo_fixo_mensal)/(margem_litro*d.dias_operacao)
+        aviso="Cálculo simplificado: não inclui depreciação, impostos, custo financeiro ou custos não informados."
+    atual_resultado=(d.producao_atual_litros_dia*(d.preco_litro-d.custo_variavel_litro)*d.dias_operacao)-d.custo_fixo_mensal
+    return {"meta_mensal":d.meta_mensal,"litros_dia_necessarios":round(litros_necessarios,2) if litros_necessarios is not None else None,"litros_dia_por_vaca":round(litros_necessarios/d.vacas_lactacao,2) if litros_necessarios is not None else None,"producao_atual_litros_dia":d.producao_atual_litros_dia,"diferenca_litros_dia":round(litros_necessarios-d.producao_atual_litros_dia,2) if litros_necessarios is not None else None,"resultado_mensal_estimado_atual":round(atual_resultado,2),"aviso":aviso}
+
+@app.post("/api/simulador/comparar-cenarios")
+def simulador_comparar_cenarios(cenarios:list[CenarioOperacionalDados],dias_operacao:int=30,fazenda_id:int=0,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    if not 2<=len(cenarios)<=5 or not 1<=dias_operacao<=31:
+        raise HTTPException(400,"Informe de 2 a 5 cenários e de 1 a 31 dias.")
+    resultados=[]
+    for c in cenarios:
+        receita=c.litros_dia*c.preco_litro*dias_operacao
+        custo_variavel=c.litros_dia*c.custo_variavel_litro*dias_operacao
+        resultado=receita-custo_variavel-c.custo_fixo_mensal-c.outros_custos_mensais
+        resultados.append({"nome":c.nome,"receita_mensal":round(receita,2),"custo_variavel":round(custo_variavel,2),"custos_fixos_e_outros":round(c.custo_fixo_mensal+c.outros_custos_mensais,2),"resultado_estimado":round(resultado,2)})
+    return {"dias_operacao":dias_operacao,"cenarios":resultados,"melhor_resultado":max(resultados,key=lambda x:x["resultado_estimado"])["nome"],"aviso":"Cenários matemáticos baseados exclusivamente nos parâmetros informados; não representam recomendação automática de descarte, compra ou troca de lote."}
+
+@app.get("/api/gestao/contratos/alertas")
+def alertas_contratos(fazenda_id:int,janela_dias:int=90,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    if not 1<=janela_dias<=365: raise HTTPException(400,"Janela deve estar entre 1 e 365 dias.")
+    hoje=data_atual_brasilia()
+    rows=db.query(ContratoRural).filter(ContratoRural.fazenda_id==fazenda_id,ContratoRural.status=="ativo",ContratoRural.fim<=hoje+timedelta(days=janela_dias)).order_by(ContratoRural.fim).all()
+    return {"alertas":[{"id":x.id,"contraparte":x.contraparte,"tipo":x.tipo,"vencimento":x.fim.isoformat(),"dias_restantes":(x.fim-hoje).days} for x in rows]}
+
+@app.get("/api/gestao/piquetes/alertas")
+def alertas_piquetes(fazenda_id:int,descanso_minimo_dias:int=21,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    if not 1<=descanso_minimo_dias<=180: raise HTTPException(400,"Descanso mínimo deve estar entre 1 e 180 dias.")
+    hoje=data_atual_brasilia();out=[]
+    for p in db.query(Piquete).filter(Piquete.fazenda_id==fazenda_id,Piquete.ativo==True).all():
+        ultimo=db.query(ManejoPiquete).filter(ManejoPiquete.fazenda_id==fazenda_id,ManejoPiquete.piquete_id==p.id,ManejoPiquete.tipo=="pastejo").order_by(ManejoPiquete.data_saida.desc()).first()
+        if ultimo and ultimo.data_saida:
+            descanso=(hoje-ultimo.data_saida).days
+            out.append({"piquete_id":p.id,"piquete":p.nome,"dias_descanso":descanso,"referencia_descanso_dias":descanso_minimo_dias,"status":"janela_de_reentrada_atingida" if descanso>=descanso_minimo_dias else "em_descanso"})
+    return {"piquetes":out,"aviso":"O descanso mínimo é parâmetro gerencial informado; o ponto real de entrada depende da espécie forrageira, clima, altura e avaliação técnica."}
+
+
+
+
+@app.get("/api/pecuaria/leite/producao/sugestoes-assistidas")
+def sugestoes_assistidas(fazenda_id:int,data_producao:str,sessao:str,tolerancia_pct:float=25,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    dia=_date(data_producao)
+    if sessao not in {"manha","tarde","noite","unica"}: raise HTTPException(400,"Sessão inválida.")
+    if not 5<=tolerancia_pct<=100: raise HTTPException(400,"Tolerância deve estar entre 5% e 100%.")
+    animais=db.query(AnimalLeite).filter(AnimalLeite.fazenda_id==fazenda_id,AnimalLeite.ativo==1,AnimalLeite.situacao=="em_lactacao").order_by(AnimalLeite.numero).all()
+    itens=[]
+    for a in animais:
+        historico=db.query(ProducaoLeite).filter(ProducaoLeite.fazenda_id==fazenda_id,ProducaoLeite.animal_id==a.id,ProducaoLeite.tipo_coleta=="individual",ProducaoLeite.sessao==sessao,ProducaoLeite.data_producao<dia).order_by(ProducaoLeite.data_producao.desc()).limit(7).all()
+        atual=db.query(ProducaoLeite).filter(ProducaoLeite.fazenda_id==fazenda_id,ProducaoLeite.animal_id==a.id,ProducaoLeite.tipo_coleta=="individual",ProducaoLeite.sessao==sessao,ProducaoLeite.data_producao==dia).first()
+        media=sum(float(x.litros) for x in historico)/len(historico) if historico else None
+        atual_litros=float(atual.litros) if atual else None
+        desvio=((atual_litros-media)/media*100) if atual_litros is not None and media else None
+        desvio_relevante=desvio is not None and abs(desvio)>tolerancia_pct
+        status="ja_lancado" if atual else "sem_historico" if media is None else "aguardando_conferencia"
+        eventos=db.query(EventoZootecnicoLeite).filter(EventoZootecnicoLeite.fazenda_id==fazenda_id,EventoZootecnicoLeite.animal_id==a.id,EventoZootecnicoLeite.data_evento>=dia-timedelta(days=14),EventoZootecnicoLeite.data_evento<=dia).order_by(EventoZootecnicoLeite.data_evento.desc()).limit(5).all()
+        itens.append({"animal_id":a.id,"numero":a.numero,"apelido":a.apelido,"media_referencia":round(media,2) if media is not None else None,"amostras_historico":len(historico),"litros_registrados":atual_litros,"desvio_percentual":round(desvio,1) if desvio is not None else None,"desvio_relevante":desvio_relevante,"status":status,"eventos_recentes":[{"categoria":e.categoria,"evento":e.evento,"data":e.data_evento.isoformat()} for e in eventos]})
+    return {"data":dia.isoformat(),"sessao":sessao,"tolerancia_pct":tolerancia_pct,"itens":itens,"somente_previa":True,"aviso":"Sugestões são referências históricas. Confirmação humana é obrigatória; ausência de registro não é tratada como produção zero."}
+
+
+
+class TurnoVinculadoIn(BaseModel):
+    usuario_id: int
+    funcao: str
+    data_turno: str
+    inicio: str
+    fim: str
+    status: str = "planejado"
+    horas_extras: float = Field(default=0, ge=0)
+    volume_litros: float = Field(default=0, ge=0)
+    checklist: Optional[dict] = None
+
+class BancoHorasIn(BaseModel):
+    usuario_id: int
+    data_lancamento: str
+    tipo: str
+    horas: float = Field(gt=0, le=24)
+    motivo: str
+
+@app.get("/api/gestao/equipe/colaboradores")
+def listar_colaboradores_fazenda(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(Usuario,VinculoFazenda).join(VinculoFazenda,VinculoFazenda.usuario_id==Usuario.id).filter(VinculoFazenda.fazenda_id==fazenda_id,VinculoFazenda.ativo==1).order_by(Usuario.nome).all()
+    return {"colaboradores":[{"usuario_id":u.id,"nome":u.nome,"papel":v.papel} for u,v in rows]}
+
+def turnos_se_sobrepoem(data_novo,inicio_novo,fim_novo,data_existente,inicio_existente,fim_existente):
+    def minutos(hora):
+        return int(hora[:2])*60+int(hora[3:])
+    inicio_a,fim_a=minutos(inicio_novo),minutos(fim_novo)
+    if fim_a<=inicio_a:fim_a+=1440
+    deslocamento=(data_existente-data_novo).days*1440
+    inicio_b,fim_b=deslocamento+minutos(inicio_existente),deslocamento+minutos(fim_existente)
+    if fim_b<=inicio_b:fim_b+=1440
+    return max(inicio_a,inicio_b)<min(fim_a,fim_b)
+
+
+@app.post("/api/gestao/equipe/turnos-vinculados")
+def criar_turno_vinculado(d:TurnoVinculadoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    vinc=db.query(VinculoFazenda).filter(VinculoFazenda.fazenda_id==fazenda_id,VinculoFazenda.usuario_id==d.usuario_id,VinculoFazenda.ativo==1).first()
+    if not vinc:raise HTTPException(404,"Colaborador não possui vínculo ativo com esta propriedade.")
+    if not d.funcao.strip():raise HTTPException(400,"Informe a função do colaborador.")
+    for h in (d.inicio,d.fim):
+        try:datetime.strptime(h,"%H:%M")
+        except ValueError:raise HTTPException(400,"Horários devem usar HH:MM.")
+    if d.inicio==d.fim:raise HTTPException(400,"Turno não pode ter duração zero.")
+    if d.status not in {"planejado","realizado","falta","folga"}:raise HTTPException(400,"Status de turno inválido.")
+    if d.volume_litros>0 and d.status!="realizado":raise HTTPException(400,"Volume produzido só pode ser informado em turno realizado.")
+    dia=_date(d.data_turno)
+    dias_consulta=[dia-timedelta(days=1),dia,dia+timedelta(days=1)]
+    existentes=db.query(TurnoEquipeVinculado).filter(
+        TurnoEquipeVinculado.fazenda_id==fazenda_id,
+        TurnoEquipeVinculado.usuario_id==d.usuario_id,
+        TurnoEquipeVinculado.data_turno.in_(dias_consulta),
+        TurnoEquipeVinculado.status!="folga"
+    ).all()
+    for anterior in existentes:
+        if turnos_se_sobrepoem(dia,d.inicio,d.fim,anterior.data_turno,anterior.inicio,anterior.fim):
+            raise HTTPException(409,"Turno sobreposto para este colaborador.")
+    x=TurnoEquipeVinculado(fazenda_id=fazenda_id,usuario_id=d.usuario_id,funcao=d.funcao.strip(),data_turno=dia,inicio=d.inicio,fim=d.fim,status=d.status,horas_extras=d.horas_extras,volume_litros=d.volume_litros,checklist_json=json.dumps(d.checklist,ensure_ascii=False) if d.checklist else None,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.post("/api/gestao/equipe/banco-horas")
+def registrar_banco_horas(d:BancoHorasIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    if d.tipo not in {"credito","debito"}:
+        raise HTTPException(400,"Tipo deve ser crédito ou débito.")
+    if len(d.motivo.strip())<3:
+        raise HTTPException(400,"Informe o motivo do lançamento.")
+    vinc=db.query(VinculoFazenda).filter(
+        VinculoFazenda.fazenda_id==fazenda_id,
+        VinculoFazenda.usuario_id==d.usuario_id,
+        VinculoFazenda.ativo==1
+    ).first()
+    if not vinc:
+        raise HTTPException(404,"Colaborador não possui vínculo ativo com esta propriedade.")
+    x=LancamentoBancoHoras(
+        fazenda_id=fazenda_id,
+        usuario_id=d.usuario_id,
+        data_lancamento=_date(d.data_lancamento),
+        tipo=d.tipo,
+        horas=d.horas,
+        motivo=d.motivo.strip(),
+        registrado_por=usuario.id
+    )
+    db.add(x)
+    db.commit()
+    db.refresh(x)
+    return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/equipe/banco-horas")
+def consultar_banco_horas(fazenda_id:int,inicio:str,fim:str,usuario_id:Optional[int]=None,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    di,df=_date(inicio),_date(fim)
+    if df<di or (df-di).days>366:
+        raise HTTPException(400,"Período inválido.")
+    q=db.query(LancamentoBancoHoras,Usuario).join(
+        Usuario,Usuario.id==LancamentoBancoHoras.usuario_id
+    ).filter(
+        LancamentoBancoHoras.fazenda_id==fazenda_id,
+        LancamentoBancoHoras.data_lancamento>=di,
+        LancamentoBancoHoras.data_lancamento<=df
+    )
+    if usuario_id is not None:
+        q=q.filter(LancamentoBancoHoras.usuario_id==usuario_id)
+    rows=q.order_by(LancamentoBancoHoras.data_lancamento.desc(),Usuario.nome).all()
+    saldos={}
+    lancamentos=[]
+    for x,u in rows:
+        item=saldos.setdefault(u.id,{"usuario_id":u.id,"colaborador":u.nome,"creditos":0.0,"debitos":0.0,"saldo_horas":0.0})
+        horas=float(x.horas)
+        item["creditos" if x.tipo=="credito" else "debitos"]+=horas
+        item["saldo_horas"]+=horas if x.tipo=="credito" else -horas
+        lancamentos.append({"id":x.id,"usuario_id":u.id,"colaborador":u.nome,"data":x.data_lancamento.isoformat(),"tipo":x.tipo,"horas":horas,"motivo":x.motivo})
+    for item in saldos.values():
+        for campo in ("creditos","debitos","saldo_horas"):
+            item[campo]=round(item[campo],2)
+    return {"periodo":{"inicio":di.isoformat(),"fim":df.isoformat()},"saldos":list(saldos.values()),"lancamentos":lancamentos}
+
+@app.get("/api/gestao/equipe/turnos-vinculados")
+def listar_turnos_vinculados(fazenda_id:int,inicio:str,fim:str,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);di,df=_date(inicio),_date(fim)
+    rows=db.query(TurnoEquipeVinculado,Usuario).join(Usuario,Usuario.id==TurnoEquipeVinculado.usuario_id).filter(TurnoEquipeVinculado.fazenda_id==fazenda_id,TurnoEquipeVinculado.data_turno>=di,TurnoEquipeVinculado.data_turno<=df).order_by(TurnoEquipeVinculado.data_turno,TurnoEquipeVinculado.inicio).all()
+    turnos=[]
+    for x,u in rows:
+        hi=datetime.strptime(x.inicio,"%H:%M");hf=datetime.strptime(x.fim,"%H:%M")
+        duracao=(hf-hi).total_seconds()/3600
+        if duracao<=0:duracao+=24
+        litros=float(x.volume_litros or 0)
+        turnos.append({"id":x.id,"usuario_id":u.id,"colaborador":u.nome,"funcao":x.funcao,"data":x.data_turno.isoformat(),"inicio":x.inicio,"fim":x.fim,"status":x.status,"horas_turno":round(duracao,2),"horas_extras":float(x.horas_extras),"volume_litros":litros,"litros_por_hora":round(litros/duracao,2) if litros else None,"checklist":json.loads(x.checklist_json) if x.checklist_json else None})
+    return {"turnos":turnos}
+
+
+# ============================================================
+# CICLO 2 — ESTOQUE, COMPRAS NORMALIZADAS, RECRIA E GOVERNANÇA
+# ============================================================
+class EstoqueItemIn(BaseModel):
+    nome: str
+    categoria: str
+    unidade: str
+    saldo_inicial: float = Field(default=0, ge=0)
+    estoque_minimo: float = Field(default=0, ge=0)
+    consumo_medio_diario: float = Field(default=0, ge=0)
+
+class EstoqueMovimentoIn(BaseModel):
+    tipo: str
+    quantidade: float = Field(ge=0)
+    data_movimento: str
+    documento: Optional[str] = None
+    observacao: Optional[str] = None
+
+class CotacaoComparativaIn(BaseModel):
+    grupo: str
+    item: str
+    fornecedor: str
+    quantidade_comercial: float = Field(gt=0)
+    unidade_comercial: str
+    unidade_util: str
+    fator_unidade_util: float = Field(gt=0)
+    preco_total: float = Field(ge=0)
+    frete: float = Field(default=0, ge=0)
+    prazo_entrega_dias: int = Field(default=0, ge=0)
+    prazo_pagamento_dias: int = Field(default=0, ge=0)
+
+class ReferenciaReposicaoIn(BaseModel):
+    categoria: str
+    valor_referencia: float = Field(gt=0)
+    data_referencia: str
+    fonte: str
+    observacao: Optional[str] = None
+
+class ProtocoloIn(BaseModel):
+    nome: str
+    diagnostico_alvo: str
+    orientacao: str
+    responsavel_tecnico: str
+
+class AnexoOcorrenciaIn(BaseModel):
+    url: str
+    descricao: Optional[str] = None
+
+class FichaLoteItem(BaseModel):
+    animal_id: int
+    campos: dict
+
+class FichasLoteIn(BaseModel):
+    itens: list[FichaLoteItem] = Field(min_length=1, max_length=100)
+
+class SimulacaoManterSubstituirIn(BaseModel):
+    litros_dia_atual: float = Field(ge=0)
+    preco_litro: float = Field(gt=0)
+    custo_variavel_litro: float = Field(ge=0)
+    custo_fixo_mensal_atual: float = Field(ge=0)
+    manutencao_mensal_atual: float = Field(default=0, ge=0)
+    litros_dia_substituto: float = Field(ge=0)
+    custo_variavel_litro_substituto: float = Field(ge=0)
+    custo_aquisicao: float = Field(ge=0)
+    valor_residual_atual: float = Field(default=0, ge=0)
+    custo_mensal_adicional_substituto: float = Field(default=0, ge=0)
+    horizonte_meses: int = Field(default=12, ge=1, le=60)
+
+@app.post("/api/gestao/estoque/itens")
+def criar_item_estoque(d:EstoqueItemIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    x=ItemEstoqueRural(fazenda_id=fazenda_id,nome=d.nome.strip(),categoria=d.categoria.strip(),unidade=d.unidade.strip(),saldo_atual=d.saldo_inicial,estoque_minimo=d.estoque_minimo,consumo_medio_diario=d.consumo_medio_diario)
+    from sqlalchemy.exc import IntegrityError
+    db.add(x)
+    try:
+        db.flush()
+        if d.saldo_inicial>0:
+            db.add(MovimentoEstoqueRural(fazenda_id=fazenda_id,item_id=x.id,tipo="entrada",quantidade=d.saldo_inicial,data_movimento=data_atual_brasilia(),registrado_por=usuario.id,observacao="Saldo inicial"))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Item já cadastrado com esta unidade.")
+    db.refresh(x)
+    return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/estoque")
+def listar_estoque(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(ItemEstoqueRural).filter(ItemEstoqueRural.fazenda_id==fazenda_id,ItemEstoqueRural.ativo==True).order_by(ItemEstoqueRural.nome).all()
+    saida=[]
+    for x in rows:
+        saldo=float(x.saldo_atual);consumo=float(x.consumo_medio_diario)
+        dias=saldo/consumo if consumo>0 else None
+        saida.append({"id":x.id,"nome":x.nome,"categoria":x.categoria,"unidade":x.unidade,"saldo":saldo,"estoque_minimo":float(x.estoque_minimo),"consumo_medio_diario":consumo,"dias_cobertura":round(dias,1) if dias is not None else None,"alerta_reposicao":saldo<=float(x.estoque_minimo) or (dias is not None and dias<=14)})
+    return {"itens":saida}
+
+@app.post("/api/gestao/estoque/{item_id}/movimentos")
+def movimentar_estoque(item_id:int,d:EstoqueMovimentoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,escrita=True)
+    x=db.query(ItemEstoqueRural).filter(
+        ItemEstoqueRural.id==item_id,
+        ItemEstoqueRural.fazenda_id==fazenda_id,
+        ItemEstoqueRural.ativo==True
+    ).with_for_update().first()
+    if not x: raise HTTPException(404,"Item de estoque não encontrado nesta propriedade.")
+    if d.tipo not in {"entrada","saida","ajuste"}: raise HTTPException(400,"Tipo deve ser entrada, saída ou ajuste.")
+    if d.tipo!="ajuste" and d.quantidade<=0: raise HTTPException(400,"Entrada e saída exigem quantidade maior que zero.")
+    data=_date(d.data_movimento);saldo=float(x.saldo_atual)
+    novo=saldo+d.quantidade if d.tipo=="entrada" else saldo-d.quantidade if d.tipo=="saida" else d.quantidade
+    if novo<0: raise HTTPException(409,"Movimento deixaria o estoque negativo.")
+    x.saldo_atual=novo
+    m=MovimentoEstoqueRural(fazenda_id=fazenda_id,item_id=x.id,tipo=d.tipo,quantidade=d.quantidade,data_movimento=data,documento=d.documento,observacao=d.observacao,registrado_por=usuario.id)
+    db.add(m);db.add(RegistroAuditoria(fazenda_id=fazenda_id,ator_usuario_id=usuario.id,acao="estoque_movimentado",entidade="item_estoque",entidade_id=str(x.id),detalhes=f"{d.tipo}:{d.quantidade} {x.unidade}"));db.commit()
+    return {"ok":True,"saldo_atual":novo}
+
+@app.post("/api/gestao/compras/cotacoes-normalizadas")
+def criar_cotacao_normalizada(d:CotacaoComparativaIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    x=CotacaoComparativa(fazenda_id=fazenda_id,grupo=d.grupo.strip(),item=d.item.strip(),fornecedor=d.fornecedor.strip(),quantidade_comercial=d.quantidade_comercial,unidade_comercial=d.unidade_comercial.strip(),unidade_util=d.unidade_util.strip(),fator_unidade_util=d.fator_unidade_util,preco_total=d.preco_total,frete=d.frete,prazo_entrega_dias=d.prazo_entrega_dias,prazo_pagamento_dias=d.prazo_pagamento_dias,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x)
+    return {"ok":True,"id":x.id,"unidades_uteis":round(d.quantidade_comercial*d.fator_unidade_util,6),"custo_por_unidade_util":round((d.preco_total+d.frete)/(d.quantidade_comercial*d.fator_unidade_util),6)}
+
+@app.get("/api/gestao/compras/cotacoes-normalizadas/{grupo}")
+def comparar_cotacoes_normalizadas(grupo:str,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(CotacaoComparativa).filter(CotacaoComparativa.fazenda_id==fazenda_id,CotacaoComparativa.grupo==grupo).all()
+    out=[]
+    if len({(x.item.strip().casefold(),x.unidade_util.strip().casefold()) for x in rows})>1:
+        raise HTTPException(409,"O grupo contém itens ou unidades úteis diferentes. Separe as comparações por item e unidade útil.")
+    for x in rows:
+        unidades=float(x.quantidade_comercial)*float(x.fator_unidade_util)
+        out.append({"id":x.id,"fornecedor":x.fornecedor,"item":x.item,"unidades_uteis":round(unidades,6),"unidade_comercial":x.unidade_comercial,"unidade_util":x.unidade_util,"custo_por_unidade_util":round((float(x.preco_total)+float(x.frete))/unidades,6),"prazo_entrega_dias":x.prazo_entrega_dias,"prazo_pagamento_dias":x.prazo_pagamento_dias})
+    out.sort(key=lambda x:x["custo_por_unidade_util"])
+    itens=db.query(ItemEstoqueRural).filter(ItemEstoqueRural.fazenda_id==fazenda_id,ItemEstoqueRural.ativo==True).all()
+    alertas=[]
+    for i in itens:
+        if i.consumo_medio_diario and float(i.consumo_medio_diario)>0:
+            dias=float(i.saldo_atual)/float(i.consumo_medio_diario)
+            relacionadas=[x for x in out if x["item"].strip().casefold()==i.nome.strip().casefold()]
+            risco=[x for x in relacionadas if dias<=x["prazo_entrega_dias"]]
+            if risco:
+                alertas.append({"item":i.nome,"dias_cobertura":round(dias,1),"fornecedores_com_risco":[x["fornecedor"] for x in risco],"alerta":"Estoque pode acabar antes do prazo de entrega de uma ou mais cotações."})
+    return {"grupo":grupo,"cotacoes":out,"alertas_estoque":alertas,"observacao":"A comparação só é válida se o fator de unidade útil representar a mesma base física/nutricional entre fornecedores."}
+
+@app.post("/api/gestao/recria/referencia-reposicao")
+def salvar_referencia_reposicao(d:ReferenciaReposicaoIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    x=ReferenciaReposicao(fazenda_id=fazenda_id,categoria=d.categoria.strip(),valor_referencia=d.valor_referencia,data_referencia=_date(d.data_referencia),fonte=d.fonte.strip(),observacao=d.observacao,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/recria/comparativo")
+def comparar_recria_com_reposicao(fazenda_id:int,categoria:str="Novilha",usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    refs=db.query(ReferenciaReposicao).filter(ReferenciaReposicao.fazenda_id==fazenda_id,ReferenciaReposicao.categoria==categoria).order_by(ReferenciaReposicao.data_referencia.desc()).all()
+    ref=refs[0] if refs else None
+    rows=db.query(CustoRecria).filter(CustoRecria.fazenda_id==fazenda_id).order_by(CustoRecria.data_custo.asc(),CustoRecria.id.asc()).all()
+    por={}
+    for x in rows:
+        item=por.setdefault(x.animal_id,{"animal_id":x.animal_id,"custo_acumulado":0.0,"fases":{},"fase_atual":None,"ultima_data_custo":None})
+        item["custo_acumulado"]+=float(x.valor)
+        item["fases"][x.fase]=item["fases"].get(x.fase,0)+float(x.valor)
+        item["fase_atual"]=x.fase
+        item["ultima_data_custo"]=x.data_custo.isoformat()
+    elegiveis=[item for item in por.values() if (item["fase_atual"] or "").strip().casefold()==categoria.strip().casefold()]
+    for item in elegiveis:
+        item["diferenca_vs_reposicao"]=round(float(ref.valor_referencia)-item["custo_acumulado"],2) if ref else None
+        item["referencia_data"]=ref.data_referencia.isoformat() if ref else None
+        item["referencia_fonte"]=ref.fonte if ref else None
+    return {"categoria_referencia":categoria,"referencia_reposicao":float(ref.valor_referencia) if ref else None,"animais":elegiveis,"animais_com_custos_registrados":len(por),"animais_na_fase_comparada":len(elegiveis),"aviso":"Somente animais cuja última fase registrada corresponde à categoria selecionada são comparados. Comparação nominal; não representa valor patrimonial contábil. Custos indiretos, mortalidade, custo de oportunidade e estado sanitário precisam ser considerados à parte."}
+
+@app.post("/api/gestao/sanidade/protocolos")
+def criar_protocolo(d:ProtocoloIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    if len(d.orientacao.strip())<20: raise HTTPException(400,"Descreva o protocolo com informações suficientes.")
+    x=ProtocoloSanitario(fazenda_id=fazenda_id,nome=d.nome.strip(),diagnostico_alvo=d.diagnostico_alvo.strip(),orientacao=d.orientacao.strip(),responsavel_tecnico=d.responsavel_tecnico.strip())
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/gestao/sanidade/protocolos")
+def listar_protocolos(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    rows=db.query(ProtocoloSanitario).filter(ProtocoloSanitario.fazenda_id==fazenda_id,ProtocoloSanitario.ativo==True).order_by(ProtocoloSanitario.nome).all()
+    return {"protocolos":[{"id":x.id,"nome":x.nome,"diagnostico_alvo":x.diagnostico_alvo,"orientacao":x.orientacao,"responsavel_tecnico":x.responsavel_tecnico} for x in rows]}
+
+@app.post("/api/operacional/ocorrencias/{ocorrencia_id}/anexos")
+def anexar_evidencia_ocorrencia(ocorrencia_id:int,d:AnexoOcorrenciaIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True);_farm_item(db,OcorrenciaCampo,ocorrencia_id,fazenda_id)
+    if not d.url.startswith("https://"): raise HTTPException(400,"A evidência deve estar em endereço HTTPS.")
+    x=AnexoOcorrenciaCampo(fazenda_id=fazenda_id,ocorrencia_id=ocorrencia_id,url=d.url,descricao=d.descricao,registrado_por=usuario.id)
+    db.add(x);db.commit();db.refresh(x);return {"ok":True,"id":x.id}
+
+@app.get("/api/operacional/ocorrencias/{ocorrencia_id}/anexos")
+def listar_anexos_ocorrencia(ocorrencia_id:int,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db);_farm_item(db,OcorrenciaCampo,ocorrencia_id,fazenda_id)
+    rows=db.query(AnexoOcorrenciaCampo).filter(AnexoOcorrenciaCampo.fazenda_id==fazenda_id,AnexoOcorrenciaCampo.ocorrencia_id==ocorrencia_id).all()
+    return {"anexos":[{"id":x.id,"url":x.url,"descricao":x.descricao} for x in rows]}
+
+@app.post("/api/pecuaria/leite/animais/fichas/lote")
+def atualizar_fichas_em_lote(d:FichasLoteIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    ids=[x.animal_id for x in d.itens]
+    if len(ids)!=len(set(ids)): raise HTTPException(400,"Animal repetido no lote de atualização.")
+    animais=db.query(AnimalLeite).filter(AnimalLeite.fazenda_id==fazenda_id,AnimalLeite.ativo==1,AnimalLeite.id.in_(ids)).all()
+    if len(animais)!=len(ids): raise HTTPException(404,"Um ou mais animais não pertencem à propriedade.")
+    permitidos={"apelido","data_nascimento","situacao","sexo","raca","identificador_externo","tipo_identificador","origem","data_entrada","nome_pai","nome_mae","peso_kg","observacoes"}
+    for item in d.itens:
+        if not item.campos or set(item.campos)-permitidos: raise HTTPException(400,"Campo vazio ou não permitido na atualização em lote.")
+        a=next(x for x in animais if x.id==item.animal_id);v=item.campos
+        if "data_nascimento" in v:
+            nascimento=_parse_data_opcional(v["data_nascimento"],"data de nascimento")
+            if nascimento and nascimento>data_atual_brasilia(): raise HTTPException(400,"Nascimento no futuro.")
+            a.data_nascimento=nascimento
+        if "apelido" in v:a.apelido=(v["apelido"] or "").strip() or None
+        if "situacao" in v:
+            if v["situacao"] not in {"em_lactacao","seca_apartada","novilha","bezerra","outro"}: raise HTTPException(400,"Situação inválida.")
+            if a.situacao!=v["situacao"]:
+                db.add(SituacaoAnimalEvento(fazenda_id=fazenda_id,animal_id=a.id,situacao_anterior=a.situacao,situacao_nova=v["situacao"],data_inicio=data_atual_brasilia(),motivo="Atualização cadastral em lote",registrado_por=usuario.id));a.situacao=v["situacao"]
+        ficha=db.query(FichaAnimalLeite).filter(FichaAnimalLeite.fazenda_id==fazenda_id,FichaAnimalLeite.animal_id==a.id).first()
+        campos_ficha={"sexo","raca","identificador_externo","tipo_identificador","origem","data_entrada","nome_pai","nome_mae","peso_kg","observacoes"}
+        if set(v)&campos_ficha and not ficha:ficha=FichaAnimalLeite(fazenda_id=fazenda_id,animal_id=a.id);db.add(ficha)
+        if ficha:
+            for campo in campos_ficha & set(v):
+                valor=v[campo]
+                if campo=="data_entrada":
+                    valor=_parse_data_opcional(valor,"data de entrada")
+                    if valor and valor>data_atual_brasilia(): raise HTTPException(400,"Data de entrada no futuro.")
+                elif campo=="peso_kg":
+                    valor=float(valor) if valor not in (None,"") else None
+                    if valor is not None and not 0<valor<=2000: raise HTTPException(400,"Peso inválido.")
+                else: valor=(valor or "").strip() or None
+                setattr(ficha,campo,valor)
+    db.add(RegistroAuditoria(fazenda_id=fazenda_id,ator_usuario_id=usuario.id,acao="fichas_atualizadas_em_lote",entidade="ficha_animal_leite",detalhes="Animais: "+",".join(map(str,ids))))
+    db.commit();return {"ok":True,"atualizados":len(ids),"animal_ids":ids}
+
+@app.post("/api/simulador/manter-vs-substituir")
+def simulador_manter_vs_substituir(d:SimulacaoManterSubstituirIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    margem_atual=d.litros_dia_atual*(d.preco_litro-d.custo_variavel_litro)
+    margem_novo=d.litros_dia_substituto*(d.preco_litro-d.custo_variavel_litro_substituto)
+    manter_mensal=margem_atual*30-d.custo_fixo_mensal_atual-d.manutencao_mensal_atual
+    substituir_mensal=margem_novo*30-d.custo_fixo_mensal_atual-d.custo_mensal_adicional_substituto
+    linhas=[]
+    for meses in sorted(set([d.horizonte_meses,12,24,36])):
+        meses=min(meses,60)
+        manter=manter_mensal*meses
+        substituir=substituir_mensal*meses-d.custo_aquisicao+d.valor_residual_atual
+        linhas.append({"meses":meses,"resultado_operacional_manter":round(manter,2),"resultado_liquido_substituir":round(substituir,2),"vantagem_substituir":round(substituir-manter,2)})
+    return {"cenarios":linhas,"resultado_mensal_manter":round(manter_mensal,2),"resultado_mensal_substituir":round(substituir_mensal,2),"aviso":"Modelo simplificado. Confirme vida útil, financiamento, impostos, valor residual, custos de transação e riscos zootécnicos antes de decidir."}
+
+@app.get("/api/dashboard/variacoes-executivas")
+def dashboard_variacoes_executivas(fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    hoje=data_atual_brasilia()
+    def bloco(dias):
+        inicio=hoje-timedelta(days=dias-1);ant_fim=inicio-timedelta(days=1);ant_ini=ant_fim-timedelta(days=dias-1)
+        def prod(di,df,tipo):
+            return float(db.query(func.coalesce(func.sum(ProducaoLeite.litros),0)).filter(ProducaoLeite.fazenda_id==fazenda_id,ProducaoLeite.tipo_coleta==tipo,ProducaoLeite.data_producao>=di,ProducaoLeite.data_producao<=df).scalar() or 0)
+        atual_i,anterior_i=prod(inicio,hoje,"individual"),prod(ant_ini,ant_fim,"individual")
+        atual_c,anterior_c=prod(inicio,hoje,"lote"),prod(ant_ini,ant_fim,"lote")
+        def fin(di,df,tipo):
+            return float(db.query(func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor),0)).filter(MovimentacaoFinanceiraLeite.fazenda_id==fazenda_id,MovimentacaoFinanceiraLeite.tipo==tipo,MovimentacaoFinanceiraLeite.status=="realizado",MovimentacaoFinanceiraLeite.data_movimento>=di,MovimentacaoFinanceiraLeite.data_movimento<=df).scalar() or 0)
+        receita,receita_ant=fin(inicio,hoje,"receita"),fin(ant_ini,ant_fim,"receita")
+        despesa,despesa_ant=fin(inicio,hoje,"despesa"),fin(ant_ini,ant_fim,"despesa")
+        def categorias(di,df):
+            return db.query(MovimentacaoFinanceiraLeite.categoria,func.coalesce(func.sum(MovimentacaoFinanceiraLeite.valor),0).label("total")).filter(
+                MovimentacaoFinanceiraLeite.fazenda_id==fazenda_id,
+                MovimentacaoFinanceiraLeite.tipo=="despesa",
+                MovimentacaoFinanceiraLeite.status=="realizado",
+                MovimentacaoFinanceiraLeite.data_movimento>=di,
+                MovimentacaoFinanceiraLeite.data_movimento<=df
+            ).group_by(MovimentacaoFinanceiraLeite.categoria).order_by(func.sum(MovimentacaoFinanceiraLeite.valor).desc()).limit(5).all()
+        cat_atual={x.categoria:float(x.total or 0) for x in categorias(inicio,hoje)}
+        cat_ant={x.categoria:float(x.total or 0) for x in categorias(ant_ini,ant_fim)}
+        categorias_top=[{"categoria":k,"atual":v,"anterior":cat_ant.get(k,0.0),"participacao_pct":round(v/despesa*100,2) if despesa else 0,"variacao_pct":round((v-cat_ant.get(k,0.0))/cat_ant[k]*100,2) if cat_ant.get(k,0.0)>0 else None} for k,v in cat_atual.items()]
+        precos=db.query(PrecoLeiteRecebido).filter(PrecoLeiteRecebido.fazenda_id==fazenda_id,PrecoLeiteRecebido.competencia>=inicio.replace(day=1),PrecoLeiteRecebido.competencia<=hoje.replace(day=1)).all()
+        precos_ant=db.query(PrecoLeiteRecebido).filter(PrecoLeiteRecebido.fazenda_id==fazenda_id,PrecoLeiteRecebido.competencia>=ant_ini.replace(day=1),PrecoLeiteRecebido.competencia<=ant_fim.replace(day=1)).all()
+        def pm(ps):
+            den=sum(float(x.volume_litros) if x.volume_litros else 1 for x in ps)
+            return sum(float(x.preco_litro)*(float(x.volume_litros) if x.volume_litros else 1) for x in ps)/den if den else None
+        pi,pa=pm(precos),pm(precos_ant)
+        def pct(a,b):return round((a-b)/b*100,2) if b else None
+        meses_atual={x.competencia for x in precos}
+        meses_ant={x.competencia for x in precos_ant}
+        preco_comparavel=bool(pi is not None and pa is not None and not (meses_atual & meses_ant))
+        if atual_c or anterior_c:
+            volume_atual,volume_ant,base_volume=atual_c,anterior_c,"coletiva"
+        else:
+            volume_atual,volume_ant,base_volume=atual_i,anterior_i,"individual"
+        preco_referencia=pa if pa is not None else pi
+        volume_factor=(volume_atual-volume_ant)*preco_referencia if preco_referencia is not None else None
+        price_factor=volume_atual*(pi-pa) if preco_comparavel else None
+        avisos=[
+            "Individual e coletiva são apresentados separadamente e não somados.",
+            "A decomposição usa somente uma base de produção por vez (coletiva quando disponível; caso contrário, individual).",
+            "A decomposição é estimativa com preço médio cadastrado; não substitui conciliação de notas."
+        ]
+        if pi is None or pa is None:
+            avisos.append("Preço recebido ausente em uma das janelas; efeito de preço indisponível.")
+        elif meses_atual & meses_ant:
+            avisos.append("Preço recebido é registrado por competência mensal e as janelas compartilham competência; não há base para separar o efeito de preço.")
+        elif len(precos)<2 or len(precos_ant)<2:
+            avisos.append("Amostra de preço pequena; efeito calculado com os registros disponíveis e deve ser interpretado com cautela.")
+        else:
+            avisos.append("Preço comparado com registros suficientes e competências distintas.")
+        return {"dias":dias,"periodo_atual":{"inicio":inicio.isoformat(),"fim":hoje.isoformat()},"periodo_anterior":{"inicio":ant_ini.isoformat(),"fim":ant_fim.isoformat()},"producao":{"individual":{"atual":atual_i,"anterior":anterior_i,"variacao_pct":pct(atual_i,anterior_i)},"coletiva":{"atual":atual_c,"anterior":anterior_c,"variacao_pct":pct(atual_c,anterior_c)}},"financeiro":{"receitas_realizadas":{"atual":receita,"anterior":receita_ant,"variacao_pct":pct(receita,receita_ant)},"despesas_realizadas":{"atual":despesa,"anterior":despesa_ant,"variacao_pct":pct(despesa,despesa_ant)},"despesas_por_categoria":categorias_top,"saldo_atual":round(receita-despesa,2)},"preco_leite":{"atual":pi,"anterior":pa,"amostras_atual":len(precos),"amostras_anterior":len(precos_ant),"comparavel":preco_comparavel,"variacao_pct":pct(pi,pa) if preco_comparavel else None},"decomposicao_receita_leite_estimada":{"base_volume":base_volume,"efeito_volume":round(volume_factor,2) if volume_factor is not None else None,"efeito_preco":round(price_factor,2) if price_factor is not None else None},"avisos":avisos}
+    return {"7_dias":bloco(7),"30_dias":bloco(30)}
+
+
+
+
+class PrevisaoCompraIn(BaseModel):
+    data_prevista: str
+    categoria_financeira: str = "Compras de insumos"
+
+@app.post("/api/gestao/compras/cotacoes-normalizadas/{cotacao_id}/previsao-financeira")
+def gerar_previsao_compra(cotacao_id:int,d:PrevisaoCompraIn,fazenda_id:int,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db,True)
+    q=_farm_item(db,CotacaoComparativa,cotacao_id,fazenda_id)
+    data=_date(d.data_prevista)
+    if data<q.criado_em.date(): raise HTTPException(400,"Data prevista não pode anteceder a cotação.")
+    valor=float(q.preco_total)+float(q.frete)
+    x=MovimentacaoFinanceiraLeite(fazenda_id=fazenda_id,tipo="despesa",categoria=d.categoria_financeira,descricao="Compra prevista: "+q.item+" — "+q.fornecedor,valor=valor,data_movimento=data,status="previsto",contraparte=q.fornecedor,registrado_por=usuario.id)
+    exigir_competencia_aberta(db,fazenda_id,data)
+    db.add(x);db.commit();db.refresh(x)
+    return {"ok":True,"movimentacao_id":x.id,"valor_previsto":valor,"data_prevista":data.isoformat()}
+
+
+
+@app.post("/api/simulador/cenarios-automaticos")
+def simulador_cenarios_automaticos(base:CenarioOperacionalDados,fazenda_id:int,dias_operacao:int=30,volume_conservador_pct:float=10,preco_conservador_pct:float=5,custo_conservador_pct:float=8,volume_otimista_pct:float=10,preco_otimista_pct:float=3,custo_otimista_pct:float=5,usuario:Usuario=Depends(obter_usuario_atual),db:Session=Depends(get_db)):
+    validar_acesso_leite(usuario,fazenda_id,db)
+    if not 1<=dias_operacao<=31:raise HTTPException(400,"Dias de operação inválidos.")
+    variacoes=[volume_conservador_pct,preco_conservador_pct,custo_conservador_pct,volume_otimista_pct,preco_otimista_pct,custo_otimista_pct]
+    if any(x<0 or x>50 for x in variacoes):raise HTTPException(400,"Variações percentuais devem ficar entre 0 e 50.")
+    specs=[
+        ("Conservador",1-volume_conservador_pct/100,1-preco_conservador_pct/100,1+custo_conservador_pct/100),
+        ("Base",1,1,1),
+        ("Otimista",1+volume_otimista_pct/100,1+preco_otimista_pct/100,1-custo_otimista_pct/100)
+    ]
+    rows=[]
+    for nome,fv,fp,fc in specs:
+        litros=base.litros_dia*fv;preco=base.preco_litro*fp;custo=base.custo_variavel_litro*fc
+        receita=litros*preco*dias_operacao;variavel=litros*custo*dias_operacao
+        resultado=receita-variavel-base.custo_fixo_mensal-base.outros_custos_mensais
+        rows.append({"cenario":nome,"litros_dia":round(litros,2),"preco_litro":round(preco,4),"custo_variavel_litro":round(custo,4),"receita":round(receita,2),"custos_variaveis":round(variavel,2),"custos_fixos_outros":round(base.custo_fixo_mensal+base.outros_custos_mensais,2),"resultado_estimado":round(resultado,2)})
+    return {"dias_operacao":dias_operacao,"cenarios":rows,"premissas":{"conservador":{"volume_menos_pct":volume_conservador_pct,"preco_menos_pct":preco_conservador_pct,"custo_variavel_mais_pct":custo_conservador_pct},"otimista":{"volume_mais_pct":volume_otimista_pct,"preco_mais_pct":preco_otimista_pct,"custo_variavel_menos_pct":custo_otimista_pct}},"aviso":"As variações são hipóteses explícitas de sensibilidade, não previsões nem recomendação de manejo."}
+
+
 # FALLBACK
 # Deve ficar por último.
 # ============================================================
+
+@app.get("/gestao-rural", response_class=HTMLResponse)
+def pagina_gestao_rural():
+    res = file_response("gestao-rural.html")
+    if res:
+        return res
+    raise HTTPException(status_code=404, detail="Módulo de gestão rural não encontrado.")
+
 
 @app.get("/{path:path}")
 def fallback(path: str):
