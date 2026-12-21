@@ -4344,8 +4344,7 @@ def admin_executar_limpeza(dados: ConfirmarLimpezaPlataforma,
     try:
         # Trava o conjunto de contas administrativas e nunca inclui o operador.
         ids_admin = {
-            int(x[0]) for x in db.query(AdministradorPlataforma.usuario_id)
-            .filter(AdministradorPlataforma.ativo == 1).all()
+            int(x[0]) for x in db.query(AdministradorPlataforma.usuario_id).all()
         }
         ids_admin.add(int(usuario.id))
 
