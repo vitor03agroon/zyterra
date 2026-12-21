@@ -44,7 +44,8 @@ from database.models_rural_extended import (
 # APP
 # ============================================================
 
-app = FastAPI(title="ZyTerra")
+APP_VERSION = "2.1.0"
+app = FastAPI(title="ZyTerra", version=APP_VERSION)
 
 
 # ============================================================
@@ -661,14 +662,60 @@ def _extrair_arquivo_importacao(nome, conteudo):
         return texto[:100000], []
     raise HTTPException(status_code=415, detail="Formato não suportado. Envie PDF, DOCX, XLSX, CSV ou TXT.")
 
+def _classificar_linha_importacao(linha):
+    """Classifica cada linha por assinatura de campos; evita classificar o PDF inteiro por palavras genéricas."""
+    chaves = {_normalizar_cabecalho(k) for k in linha.keys()}
+    assinaturas = {
+        "financeiro": {"tipo", "valor", "data", "data_movimento", "categoria", "historico", "descricao"},
+        "estoque": {"item", "produto", "quantidade", "saldo", "saldo_atual", "unidade", "estoque_minimo"},
+        "pastagens": {"piquete", "area", "area_ha", "forrageira", "capim", "condicao"},
+        "equipamentos": {"equipamento", "especificacao", "horimetro", "patrimonio", "status_atual"},
+        "contratos": {"contraparte", "fornecedor", "objeto_do_contrato", "vigencia", "fim", "data_fim"},
+        "rebanho": {"brinco", "numero", "raca", "categoria_status", "data_nascimento", "nome_pai", "nome_mae"},
+        "producao": {"litros", "producao_dia", "producao_litros", "data_producao", "sessao", "ordenha"},
+    }
+    pontuacao = {}
+    for modulo, campos in assinaturas.items():
+        pontuacao[modulo] = sum(2 if campo in chaves else 0 for campo in campos)
+    # O conteúdo dos valores serve apenas como desempate, nunca como evidência única.
+    valores = " ".join(str(v or "") for v in linha.values()).lower()
+    if any(x in valores for x in ("receita", "despesa")): pontuacao["financeiro"] += 2
+    if "l-" in valores and any(x in chaves for x in ("brinco", "nome", "raca")): pontuacao["rebanho"] += 2
+    melhor = max(pontuacao, key=pontuacao.get)
+    ordenadas = sorted(pontuacao.values(), reverse=True)
+    if pontuacao[melhor] < 4 or (len(ordenadas) > 1 and ordenadas[0] == ordenadas[1]):
+        return "revisao", pontuacao
+    return melhor, pontuacao
+
+
+def _analisar_importacao(texto, linhas):
+    classificadas = []
+    contagem = {}
+    pendentes = 0
+    for indice, linha in enumerate(linhas, start=1):
+        modulo, pontos = _classificar_linha_importacao(linha)
+        item = dict(linha)
+        item["__modulo_zyterra"] = modulo
+        classificadas.append(item)
+        if modulo == "revisao": pendentes += 1
+        else: contagem[modulo] = contagem.get(modulo, 0) + 1
+    modulos = sorted(contagem, key=lambda x: (-contagem[x], x))
+    principal = modulos[0] if modulos else _classificar_importacao(texto, linhas)
+    avisos = []
+    if pendentes: avisos.append(f"{pendentes} linha(s) precisam de revisão manual por falta de campos identificadores.")
+    if len(modulos) > 1: avisos.append("Documento misto: os registros foram separados por módulo; confira cada grupo antes de confirmar.")
+    if not linhas: avisos.append("Nenhuma tabela estruturada foi extraída. Não será permitida gravação automática.")
+    return principal, classificadas, contagem, avisos
+
+
 def _classificar_importacao(texto, linhas):
     amostra = " ".join([texto[:12000]] + [str(k) for row in linhas[:5] for k in row.keys()]).lower()
     termos = {
-        "financeiro": ("financeiro", "despesa", "receita", "valor", "pagamento", "fornecedor", "data_movimento"),
-        "estoque": ("estoque", "saldo", "quantidade", "unidade", "produto", "insumo", "item"),
+        "financeiro": ("financeiro", "despesa", "receita", "pagamento", "data_movimento"),
+        "estoque": ("estoque", "saldo", "quantidade", "unidade", "produto", "insumo"),
         "pastagens": ("piquete", "pastagem", "forrageira", "area_ha", "hectare"),
         "equipamentos": ("equipamento", "maquina", "trator", "horimetro", "patrimonio"),
-        "contratos": ("contrato", "contraparte", "vigencia", "fornecedor", "comprador"),
+        "contratos": ("contrato", "contraparte", "vigencia", "comprador"),
         "rebanho": ("animal", "brinco", "matricula", "raca", "lote", "peso"),
         "producao": ("producao", "litros", "leite", "ordenha", "sessao"),
     }
@@ -704,13 +751,19 @@ async def preview_importacao_arquivo(
     nome = Path(arquivo.filename or "arquivo").name
     conteudo = await arquivo.read()
     texto, linhas = _extrair_arquivo_importacao(nome, conteudo)
-    modulo = _classificar_importacao(texto, linhas)
+    modulo, linhas_classificadas, resumo_modulos, avisos = _analisar_importacao(texto, linhas)
     token = str(uuid.uuid4())
-    resumo = {"status":"pendente","arquivo":nome,"modulo_sugerido":modulo,"texto":texto,"linhas":linhas[:1000],"total_linhas":len(linhas)}
+    resumo = {"status":"pendente","arquivo":nome,"modulo_sugerido":modulo,"texto":texto,
+              "linhas":linhas[:1000],"linhas_classificadas":linhas_classificadas[:1000],
+              "resumo_modulos":resumo_modulos,"avisos":avisos,"total_linhas":len(linhas)}
     db.add(ImportacaoDadosTeste(fazenda_id=fazenda_id,chave="arquivo:"+token,registrado_por=usuario.id,resumo_json=json.dumps(resumo,ensure_ascii=False,default=str)))
-    registrar_auditoria(db, usuario.id, "preview_importacao", "arquivo", token, fazenda_id, json.dumps({"arquivo":nome,"modulo":modulo},ensure_ascii=False))
+    registrar_auditoria(db, usuario.id, "preview_importacao", "arquivo", token, fazenda_id,
+                        json.dumps({"arquivo":nome,"modulos":resumo_modulos,"linhas":len(linhas)},ensure_ascii=False))
     db.commit()
-    return {"importacao_id":token,"arquivo":nome,"fazenda_id":fazenda_id,"modulo_sugerido":modulo,"total_linhas":len(linhas),"amostra":linhas[:20],"texto_extraido":texto[:6000],"status":"aguardando_confirmação"}
+    return {"importacao_id":token,"arquivo":nome,"fazenda_id":fazenda_id,"modulo_sugerido":modulo,
+            "modulos_detectados":resumo_modulos,"avisos":avisos,"total_linhas":len(linhas),
+            "amostra":linhas_classificadas[:30],"texto_extraido":texto[:6000],
+            "status":"aguardando_conferencia","versao_importador":APP_VERSION}
 
 @app.post("/api/admin/importacoes/arquivo/{importacao_id}/confirmar")
 def confirmar_importacao_arquivo(
@@ -740,39 +793,47 @@ def confirmar_importacao_arquivo(
         db.commit()
         return {"status": "importado", "modulo": "perfil_completo", "registros_importados": pacote["registros_importados"], "detalhes": resultado_dataset}
 
-    if modulo not in ("financeiro","estoque","pastagens","equipamentos","contratos","rebanho","producao"):
-        raise HTTPException(status_code=422, detail="O conteúdo foi identificado como "+modulo+", mas ainda não há um mapeamento seguro para gravação automática. Nenhum dado foi alterado.")
-    if not pacote.get("linhas"):
-        raise HTTPException(status_code=422, detail="O PDF foi lido, mas não contém uma tabela ou campos estruturados suficientes para gravar registros. Nenhum dado foi alterado.")
+    modulos_permitidos = {"financeiro","estoque","pastagens","equipamentos","contratos","rebanho","producao"}
+    if not pacote.get("linhas_classificadas"):
+        raise HTTPException(status_code=422, detail="Nenhum registro estruturado foi identificado com segurança. Nenhum dado foi alterado.")
+    linhas_classificadas = pacote["linhas_classificadas"]
+    pendentes = sum(1 for x in linhas_classificadas if x.get("__modulo_zyterra") == "revisao")
+    if pendentes:
+        raise HTTPException(status_code=422, detail={"mensagem":"Importação bloqueada: existem linhas sem classificação segura. Revise o arquivo e envie uma versão estruturada.","linhas_para_revisao":pendentes})
+    modulos_detectados = sorted({x.get("__modulo_zyterra") for x in linhas_classificadas})
+    invalidos = set(modulos_detectados) - modulos_permitidos
+    if invalidos:
+        raise HTTPException(status_code=422, detail="Módulo sem mapeamento seguro: "+", ".join(sorted(invalidos)))
     inseridos, erros = 0, []
     try:
-        for indice, original in enumerate(pacote.get("linhas", []), start=2):
-            row = {_normalizar_cabecalho(k): v for k,v in original.items()}
+        for indice, original in enumerate(linhas_classificadas, start=2):
+            modulo_linha = original.get("__modulo_zyterra")
+            row = {_normalizar_cabecalho(k): v for k,v in original.items() if k != "__modulo_zyterra"}
             try:
-                if modulo == "financeiro":
+                if modulo_linha == "financeiro":
                     tipo = str(row.get("tipo","")).lower()
                     if tipo not in ("receita","despesa","entrada","saida"): raise ValueError("tipo deve ser receita/despesa")
                     tipo = "receita" if tipo in ("receita","entrada") else "despesa"
                     db.add(MovimentacaoFinanceiraLeite(fazenda_id=registro.fazenda_id,tipo=tipo,categoria=str(row.get("categoria") or "Importado")[:80],descricao=str(row.get("descricao") or row.get("historico") or row.get("item") or "Lançamento importado")[:240],valor=_numero_importacao(row.get("valor")),data_movimento=_data_importacao(row.get("data") or row.get("data_movimento")),status="realizado",contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:160] or None,registrado_por=usuario.id))
-                elif modulo == "estoque":
+                elif modulo_linha == "estoque":
                     nome = str(row.get("nome") or row.get("produto") or row.get("item") or "").strip()
                     unidade = str(row.get("unidade") or "un").strip()
                     saldo = _numero_importacao(row.get("saldo_atual") or row.get("quantidade") or row.get("saldo"))
                     if not nome: raise ValueError("nome/produto ausente")
                     if db.query(ItemEstoqueRural).filter_by(fazenda_id=registro.fazenda_id,nome=nome,unidade=unidade).first(): raise ValueError("item já cadastrado; sem sobrescrita")
                     db.add(ItemEstoqueRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:60],unidade=unidade[:30],saldo_atual=saldo,estoque_minimo=_numero_importacao(row.get("estoque_minimo") or 0)))
-                elif modulo == "pastagens":
+                elif modulo_linha == "pastagens":
                     nome = str(row.get("nome") or row.get("piquete") or "").strip()
                     if not nome: raise ValueError("nome do piquete ausente")
                     if db.query(Piquete).filter_by(fazenda_id=registro.fazenda_id,nome=nome).first(): raise ValueError("piquete já cadastrado; sem sobrescrita")
                     db.add(Piquete(fazenda_id=registro.fazenda_id,nome=nome[:120],area_ha=_numero_importacao(row.get("area_ha") or row.get("area")),forrageira=str(row.get("forrageira") or row.get("capim") or "Não informado")[:120]))
-                elif modulo == "equipamentos":
+                elif modulo_linha == "equipamentos":
                     nome = str(row.get("nome") or row.get("equipamento") or "").strip()
                     if not nome: raise ValueError("nome do equipamento ausente")
                     db.add(AtivoRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:50],identificacao=str(row.get("identificacao") or row.get("codigo") or "")[:100] or None,horimetro_atual=_numero_importacao(row.get("horimetro") or 0)))
-                elif modulo == "contratos":
+                elif modulo_linha == "contratos":
                     db.add(ContratoRural(fazenda_id=registro.fazenda_id,tipo=str(row.get("tipo") or "geral")[:50],contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:180],objeto=str(row.get("objeto") or row.get("descricao") or "Contrato importado"),inicio=_data_importacao(row.get("inicio") or row.get("data_inicio")),fim=_data_importacao(row.get("fim") or row.get("data_fim")),valor_referencia=_numero_importacao(row.get("valor") or 0),registrado_por=usuario.id))
-                elif modulo == "rebanho":
+                elif modulo_linha == "rebanho":
                     numero = int(_numero_importacao(row.get("numero") or row.get("brinco") or row.get("identificador") or row.get("matricula")))
                     if db.query(AnimalLeite).filter_by(fazenda_id=registro.fazenda_id,numero=numero).first():
                         raise ValueError("animal já cadastrado; sem sobrescrita")
@@ -792,7 +853,7 @@ def confirmar_importacao_arquivo(
                             origem=str(row.get("origem") or "")[:30] or None,
                             peso_kg=_numero_importacao(row.get("peso_kg") or row.get("peso")) if (row.get("peso_kg") or row.get("peso")) else None,
                             observacoes=str(row.get("observacoes") or "")[:2000] or None))
-                elif modulo == "producao":
+                elif modulo_linha == "producao":
                     data_producao = _data_importacao(row.get("data_producao") or row.get("data"))
                     animal_id = None
                     numero_animal = row.get("numero_animal") or row.get("brinco") or row.get("animal")
@@ -819,7 +880,8 @@ def confirmar_importacao_arquivo(
         registro.resumo_json=json.dumps(pacote,ensure_ascii=False,default=str)
         registrar_auditoria(db,usuario.id,"confirmar_importacao","arquivo",importacao_id,registro.fazenda_id,json.dumps({"modulo":modulo,"registros":inseridos},ensure_ascii=False))
         db.commit()
-        return {"status":"importado","modulo":modulo,"registros_importados":inseridos}
+        return {"status":"importado","modulo":modulos_detectados[0] if len(modulos_detectados)==1 else "multimodulo",
+                "modulos_importados":modulos_detectados,"registros_importados":inseridos}
     except HTTPException:
         raise
     except Exception as exc:
