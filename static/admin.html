@@ -88,7 +88,7 @@ button:hover{background:#102d4b}.farm{border-top:1px solid #eaecf0;padding:15px 
 <script>
 const token=obterToken();
 if(!token){window.location.href="/";} 
-async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token,...(options.headers||{})}});const d=await r.json();if(!r.ok)throw new Error(d.detail||"Falha na operação");return d;}
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+token,...(options.headers||{})}});const d=await r.json();if(!r.ok){const detalhe=d.detail??d.message??"Falha na operação";throw new Error(typeof detalhe==="string"?detalhe:JSON.stringify(detalhe,null,2));}return d;}
 async function carregar(){try{
 const [s,f]=await Promise.all([api("/api/admin/resumo"),api("/api/admin/fazendas")]);
 document.getElementById("m-fazendas").textContent=s.fazendas;
