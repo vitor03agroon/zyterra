@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from jose import JWTError, jwt
 from pwdlib import PasswordHash
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from database.database import Base, engine, get_db
@@ -4277,6 +4278,119 @@ def simulador_cenarios_automaticos(base:CenarioOperacionalDados,fazenda_id:int,d
         resultado=receita-variavel-base.custo_fixo_mensal-base.outros_custos_mensais
         rows.append({"cenario":nome,"litros_dia":round(litros,2),"preco_litro":round(preco,4),"custo_variavel_litro":round(custo,4),"receita":round(receita,2),"custos_variaveis":round(variavel,2),"custos_fixos_outros":round(base.custo_fixo_mensal+base.outros_custos_mensais,2),"resultado_estimado":round(resultado,2)})
     return {"dias_operacao":dias_operacao,"cenarios":rows,"premissas":{"conservador":{"volume_menos_pct":volume_conservador_pct,"preco_menos_pct":preco_conservador_pct,"custo_variavel_mais_pct":custo_conservador_pct},"otimista":{"volume_mais_pct":volume_otimista_pct,"preco_mais_pct":preco_otimista_pct,"custo_variavel_menos_pct":custo_otimista_pct}},"aviso":"As variações são hipóteses explícitas de sensibilidade, não previsões nem recomendação de manejo."}
+
+
+
+# ============================================================
+# LIMPEZA ADMINISTRATIVA TOTAL — preserva contas de administrador
+# ============================================================
+
+class ConfirmarLimpezaPlataforma(BaseModel):
+    confirmacao: str
+
+
+FRASE_CONFIRMACAO_LIMPEZA = "EXCLUIR TODAS AS FAZENDAS E CONTAS"
+
+
+def _tabelas_fazenda_ordem_exclusao():
+    # A ordem reversa das tabelas ordenadas pelo SQLAlchemy exclui filhos
+    # antes dos pais, respeitando as chaves estrangeiras declaradas.
+    tabelas = []
+    for tabela in reversed(Base.metadata.sorted_tables):
+        if tabela.name != "fazendas" and "fazenda_id" in tabela.c:
+            tabelas.append(tabela)
+    return tabelas
+
+
+def _resumo_limpeza_plataforma(db, usuario_admin):
+    fazendas = db.query(Fazenda).count()
+    admins = db.query(AdministradorPlataforma.usuario_id).all()
+    ids_admin = {int(x[0]) for x in admins}
+    usuarios = db.query(Usuario).filter(~Usuario.id.in_(ids_admin)).count() if ids_admin else db.query(Usuario).count()
+    registros = 0
+    detalhes = {}
+    preparador = engine.dialect.identifier_preparer
+    for tabela in _tabelas_fazenda_ordem_exclusao():
+        nome = preparador.quote(tabela.name)
+        quantidade = int(db.execute(text(f"SELECT COUNT(*) FROM {nome}")).scalar() or 0)
+        if quantidade:
+            detalhes[tabela.name] = quantidade
+            registros += quantidade
+    return {
+        "fazendas": fazendas,
+        "contas_usuarios": usuarios,
+        "registros_operacionais": registros,
+        "detalhes_registros": detalhes,
+        "contas_administradoras_preservadas": len(ids_admin),
+        "frase_confirmacao": FRASE_CONFIRMACAO_LIMPEZA,
+    }
+
+
+@app.get("/api/admin/limpeza/preview")
+def admin_preview_limpeza(usuario: Usuario = Depends(obter_usuario_atual),
+                          db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    return _resumo_limpeza_plataforma(db, usuario)
+
+
+@app.post("/api/admin/limpeza/executar")
+def admin_executar_limpeza(dados: ConfirmarLimpezaPlataforma,
+                           usuario: Usuario = Depends(obter_usuario_atual),
+                           db: Session = Depends(get_db)):
+    exigir_admin_plataforma(usuario, db)
+    if dados.confirmacao != FRASE_CONFIRMACAO_LIMPEZA:
+        raise HTTPException(status_code=400, detail="Confirmação não corresponde à frase exigida.")
+
+    try:
+        # Trava o conjunto de contas administrativas e nunca inclui o operador.
+        ids_admin = {
+            int(x[0]) for x in db.query(AdministradorPlataforma.usuario_id)
+            .filter(AdministradorPlataforma.ativo == 1).all()
+        }
+        ids_admin.add(int(usuario.id))
+
+        resumo_antes = _resumo_limpeza_plataforma(db, usuario)
+        preparador = engine.dialect.identifier_preparer
+
+        # Exclui todas as linhas pertencentes às fazendas, dos filhos aos pais.
+        for tabela in _tabelas_fazenda_ordem_exclusao():
+            nome = preparador.quote(tabela.name)
+            db.execute(text(f"DELETE FROM {nome}"))
+
+        # Vínculos e solicitações de suporte não possuem FK declarada.
+        for nome_tabela in ("vinculos_fazenda", "acessos_suporte"):
+            if nome_tabela in Base.metadata.tables:
+                nome = preparador.quote(nome_tabela)
+                db.execute(text(f"DELETE FROM {nome}"))
+
+        # Exclui as fazendas depois de seus registros dependentes.
+        if "fazendas" in Base.metadata.tables:
+            nome = preparador.quote("fazendas")
+            db.execute(text(f"DELETE FROM {nome}"))
+
+        # Mantém todas as contas administrativas intactas; remove os demais usuários.
+        if ids_admin:
+            ids_sql = ",".join(str(int(x)) for x in sorted(ids_admin))
+            db.execute(text(f"DELETE FROM usuarios WHERE id NOT IN ({ids_sql})"))
+        else:
+            db.execute(text("DELETE FROM usuarios"))
+
+        registrar_auditoria(
+            db, usuario.id, "limpeza_total_executada",
+            "plataforma", None, None,
+            json.dumps(resumo_antes, ensure_ascii=False)
+        )
+        db.commit()
+        return {
+            "ok": True,
+            "mensagem": "Limpeza concluída. Sua conta administrativa foi preservada.",
+            "fazendas_excluidas": resumo_antes["fazendas"],
+            "contas_excluidas": resumo_antes["contas_usuarios"],
+            "registros_excluidos": resumo_antes["registros_operacionais"],
+        }
+    except Exception:
+        db.rollback()
+        raise
 
 
 # FALLBACK
