@@ -25,3 +25,4 @@ alembic
 # Leitura de documentos enviados
 python-docx
 pypdf
+pdfplumber
