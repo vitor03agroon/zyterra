@@ -574,6 +574,194 @@ def exigir_vinculo_fazenda(usuario, fazenda_id, db, papeis=None):
     return vinculo
 
 
+
+@app.post("/api/admin/importacoes/fazenda-ouro-prata")
+def importar_fazenda_ouro_prata_teste(
+    usuario: Usuario = Depends(obter_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Importação única e auditada do conjunto fictício Fazenda Ouro e Prata."""
+    exigir_admin_plataforma(usuario, db)
+
+    chave = "fazenda-ouro-prata-dados-teste-v1"
+    fazenda = db.query(Fazenda).filter(
+        Fazenda.id == 2,
+        Fazenda.nome == "Fazenda Ouro e Prata",
+    ).first()
+    if not fazenda:
+        raise HTTPException(
+            status_code=404,
+            detail="A propriedade Fazenda Ouro e Prata esperada não foi encontrada.",
+        )
+
+    if db.query(ImportacaoDadosTeste).filter(
+        ImportacaoDadosTeste.fazenda_id == fazenda.id,
+        ImportacaoDadosTeste.chave == chave,
+    ).first():
+        raise HTTPException(status_code=409, detail="Este conjunto de teste já foi importado.")
+
+    # Não mescla nem sobrescreve cadastros. Se houver dados prévios, interrompe.
+    tabelas = [
+        ("animais", AnimalLeite),
+        ("lotes", LoteRebanho),
+        ("piquetes", Piquete),
+        ("equipamentos", AtivoRural),
+        ("estoque", ItemEstoqueRural),
+    ]
+    existentes = {
+        nome: db.query(modelo).filter(modelo.fazenda_id == fazenda.id).count()
+        for nome, modelo in tabelas
+    }
+    if any(existentes.values()):
+        raise HTTPException(
+            status_code=409,
+            detail={"mensagem": "A importação foi cancelada para proteger dados existentes.",
+                    "registros_existentes": existentes},
+        )
+
+    lotes = [
+        ("L-01 Alta produção", "lactacao", "Lote de alta produção; dados fictícios."),
+        ("L-02 Média produção", "lactacao", "Lote de média produção; dados fictícios."),
+        ("L-03 Baixa produção", "lactacao", "Final de lactação; dados fictícios."),
+        ("L-04 Enfermaria", "enfermaria", "Animais em recuperação/observação; não registrar tratamentos reais."),
+        ("L-05 Secas e pré-parto", "reproducao", "Animais secos e em pré-parto; dados fictícios."),
+    ]
+    lotes_db = {}
+    for nome, categoria, descricao in lotes:
+        registro = LoteRebanho(
+            fazenda_id=fazenda.id, nome=nome, categoria=categoria,
+            descricao=descricao, ativo=1,
+        )
+        db.add(registro)
+        db.flush()
+        lotes_db[nome.split()[0]] = registro
+
+    animais = [
+        ("0101","Rainha","Holandesa PO","em_lactacao","L-01",125.0,"Pico de lactação"),
+        ("0102","Diamante","Holandesa","em_lactacao","L-01",98.5,""),
+        ("0103","Esmeralda","Girolando 3/4","em_lactacao","L-01",82.0,"Prenha"),
+        ("0104","Pérola","Holandesa","em_lactacao","L-01",74.5,""),
+        ("0201","Safira","Girolando 1/2","em_lactacao","L-02",48.0,""),
+        ("0202","Rubi","Girolando 3/4","em_lactacao","L-02",42.0,""),
+        ("0203","Topázio","Jersey","em_lactacao","L-02",36.5,""),
+        ("0204","Ágata","Girolando 1/2","em_lactacao","L-02",29.0,""),
+        ("0301","Opalina","Girolando 1/2","em_lactacao","L-03",18.0,"Final de lactação"),
+        ("0302","Prata","Pardo-Suíço","em_lactacao","L-03",14.5,"Final de lactação"),
+        ("0303","Ouro","Jersey","em_lactacao","L-03",11.0,"Final de lactação"),
+        ("0304","Cristal","Girolando","em_lactacao","L-03",8.5,"Final de lactação"),
+        ("0401","Nuvem","Holandesa","enfermaria","L-04",0.0,"Mastite; carência informada até 25/12, ano não especificado. Leite descartado. Não é prescrição."),
+        ("0402","Estrela","Girolando","enfermaria","L-04",0.0,"Problema de casco; leite descartado."),
+        ("0403","Lua","Holandesa","enfermaria","L-04",0.0,"Recuperação pós-parto; leite descartado."),
+        ("0404","Brisa","Jersey","enfermaria","L-04",0.0,"Retenção de placenta; leite descartado."),
+        ("0501","Aurora","Girolando 3/4","seca","L-05",0.0,""),
+        ("0502","Serena","Holandesa","pre_parto","L-05",0.0,"Pré-parto informado: 15 dias; data-base não fornecida."),
+        ("0503","Vitória","Girolando 1/2","seca","L-05",0.0,""),
+        ("0504","Esperança","Jersey","pre_parto","L-05",0.0,"Pré-parto informado: 8 dias; data-base não fornecida."),
+    ]
+    for numero_txt, apelido, raca, situacao, lote_ref, litros, observacao in animais:
+        animal = AnimalLeite(
+            fazenda_id=fazenda.id, numero=int(numero_txt), apelido=apelido,
+            situacao=situacao, ativo=1,
+        )
+        db.add(animal)
+        db.flush()
+        complemento = (
+            f"Identificação de origem: {numero_txt}. Lote de origem: {lote_ref}. "
+            f"Produção diária informada no conjunto fictício: {litros:.1f} L. "
+            f"Observação: {observacao or 'Nenhuma.'} "
+            "Cadastro importado como dado fictício de teste; não representa registro zootécnico real."
+        )
+        db.add(FichaAnimalLeite(
+            fazenda_id=fazenda.id, animal_id=animal.id, sexo="femea",
+            raca=raca, identificador_externo=numero_txt,
+            tipo_identificador="codigo_teste", origem="dados_ficticios_teste",
+            observacoes=complemento,
+        ))
+
+    piquetes = [
+        ("PQ-01 Sede Norte",5.0,"Tifton 85","L-01","Bom"),
+        ("PQ-02 Cocho Velho",5.0,"Tifton 85","Descanso 12 dias","Bom"),
+        ("PQ-03 Baixada Alta",6.0,"Mombaça","L-02","Regular"),
+        ("PQ-04 Corredor do Sol",5.0,"Mombaça","Descanso 20 dias","Bom"),
+        ("PQ-05 Represa",4.5,"Brachiaria Brizantha","L-03","Degradado; plantas invasoras"),
+        ("PQ-06 Morro do Vento",5.5,"Brachiaria Marandu","L-05","Regular"),
+        ("PQ-07 Enfermaria",2.0,"Tifton 85","L-04","Bom; sombra e água"),
+        ("PQ-08 Fundo da Mata",6.0,"Mombaça","Fechado para reforma","Ruim; solo descoberto"),
+        ("PQ-09 Divisa Leste",5.5,"Brachiaria","Em descanso","Regular"),
+        ("PQ-10 Reserva Piquete",5.5,"Tifton 85","Maternidade","Excelente"),
+    ]
+    for nome, area, forrageira, ocupacao, condicao in piquetes:
+        db.add(Piquete(
+            fazenda_id=fazenda.id, nome=nome, area_ha=area,
+            forrageira=forrageira, ativo=True,
+        ))
+
+    equipamentos = [
+        ("TR-01 Massey Ferguson 4275","trator","75 cv; ativo; consumo elevado; revisão necessária."),
+        ("ORD-01 Ordenhadeira canalizada 2x4","ordenha","8 conjuntos; operacional; insufladores com prazo vencido."),
+        ("TNQ-01 Tanque resfriador","resfriamento","Capacidade 2.000 L; operacional."),
+        ("VAG-01 Vagão misturador","alimentacao","Capacidade 4 m³; manutenção pendente por peça quebrada."),
+        ("ENS-01 JF-C120 ensiladeira","implemento","De arrasto; parada/fora de uso."),
+        ("GER-01 Gerador diesel","energia","15 kVA; ativo como reserva."),
+        ("BOM-01 Bomba de irrigação","irrigacao","10 cv; vazamento informado."),
+    ]
+    for nome, categoria, descricao in equipamentos:
+        db.add(AtivoRural(
+            fazenda_id=fazenda.id, nome=nome, categoria=categoria,
+            identificacao="DADO DE TESTE — " + descricao,
+            ativo=True,
+        ))
+
+    estoque = [
+        ("Concentrado 22% PB","alimentacao","kg",1800, "Crítico; estimativa informada de 6 dias."),
+        ("Silagem de milho — Silo 1","alimentacao","tonelada",45, "Estoque informado como normal."),
+        ("Sal mineral lactação","nutricao","saco 30 kg",12, "Estoque informado como normal."),
+        ("Diesel S10","combustivel","litro",320, "Estoque informado como baixo."),
+        ("Antibiótico intramamário (mastite)","medicamento","tubo",4, "Estoque informado como crítico; não registrar aplicação."),
+        ("Flunixin anti-inflamatório","medicamento","frasco 50 ml",3, "Estoque informado como baixo; não registrar aplicação."),
+        ("Ocitocina injetável","medicamento","frasco",2, "Estoque informado como normal; não registrar aplicação."),
+        ("Controle carrapato/mosca pour-on","medicamento","litro",5, "Estoque informado como normal; não registrar aplicação."),
+        ("Vacina febre aftosa/brucelose","vacina","dose",0, "Documento informa zero doses/validade vencida; verificar calendário oficial e orientação técnica."),
+        ("Iodo pós-dipping","higiene ordenha","litro",18, "Estoque informado como normal."),
+    ]
+    for nome, categoria, unidade, saldo, observacao in estoque:
+        db.add(ItemEstoqueRural(
+            fazenda_id=fazenda.id, nome=nome, categoria=categoria,
+            unidade=unidade, saldo_atual=saldo, estoque_minimo=0,
+            consumo_medio_diario=0, ativo=True,
+        ))
+
+    resumo = {
+        "origem": "Fazenda_Ouro_e_Prata_Dados_Teste.docx",
+        "natureza": "dados ficticios de teste",
+        "registros": {"lotes": 5, "animais": 20, "fichas_zootecnicas": 20,
+                      "piquetes": 10, "ativos_rurais": 7, "itens_estoque": 10},
+        "nao_importados": {
+            "funcionarios": "O sistema ainda não possui cadastro próprio de funcionários.",
+            "financeiro": "Valores mensais mantidos fora dos lançamentos, pois o documento não informa competência/data e não são despesas reais.",
+            "contratos": "Não cadastrados porque o modelo exige datas de início e fim não fornecidas no documento.",
+            "producao_leite": "Litros por animal foram preservados nas observações das fichas; sem data-base não foram criados registros diários.",
+            "tratamentos": "Nenhuma aplicação sanitária foi criada; não transformar observações em prescrição.",
+        },
+    }
+    db.add(ImportacaoDadosTeste(
+        fazenda_id=fazenda.id, chave=chave, registrado_por=usuario.id,
+        resumo_json=json.dumps(resumo, ensure_ascii=False),
+    ))
+    registrar_auditoria(
+        db, usuario.id, "importacao_dados_ficticios",
+        "fazenda", fazenda.id, fazenda.id,
+        "Fazenda Ouro e Prata: 5 lotes, 20 animais, 10 piquetes, 7 ativos e 10 itens de estoque.",
+    )
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Falha ao importar; a transação foi revertida.")
+    return {"ok": True, "fazenda": fazenda.nome, "natureza": "dados fictícios de teste",
+            "resumo": resumo}
+
+
 @app.get("/api/admin/resumo")
 def admin_resumo(usuario: Usuario = Depends(obter_usuario_atual),
                  db: Session = Depends(get_db)):
