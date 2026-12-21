@@ -31,7 +31,7 @@ from database.models import (
 )
 
 # Registra modelos adicionais antes de Base.metadata.create_all.
-from database.models_rural import Piquete, AtivoRural
+from database.models_rural import Piquete, AtivoRural, ContratoRural, TurnoEquipe
 from database.models_rural_extended import (
     ItemEstoqueRural, MovimentoEstoqueRural, CotacaoComparativa,
     ReferenciaReposicao, ProtocoloSanitario, AnexoOcorrenciaCampo, TurnoEquipeVinculado,
