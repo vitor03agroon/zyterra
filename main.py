@@ -785,13 +785,21 @@ def importar_fazenda_ouro_prata_teste(
             contraparte=contraparte or None, registrado_por=usuario.id,
         ))
 
-    # Um único registro agregado de produção para a competência de teste.
-    db.add(ProducaoLeite(
-        fazenda_id=fazenda.id, animal_id=None, tipo_coleta="geral",
-        data_producao=competencia, sessao="total", litros=587.5,
-        registrado_por=usuario.id,
-        observacao="[TESTE FICTÍCIO] Média diária informada no documento; não é coleta real.",
-    ))
+    # Produção individual sintética em 20/12/2026, somando 587,5 L/dia.
+    # A data é assumida apenas para exercitar os relatórios de produção.
+    for numero_txt, apelido, raca, situacao, lote_ref, litros, observacao in animais:
+        if litros <= 0:
+            continue
+        animal = db.query(AnimalLeite).filter(
+            AnimalLeite.fazenda_id == fazenda.id,
+            AnimalLeite.numero == int(numero_txt),
+        ).first()
+        db.add(ProducaoLeite(
+            fazenda_id=fazenda.id, animal_id=animal.id,
+            tipo_coleta="individual", data_producao=data_atual_brasilia(),
+            sessao="unica", litros=litros, registrado_por=usuario.id,
+            observacao="[TESTE FICTÍCIO] Produção diária simulada; não é coleta real.",
+        ))
 
     # Datas de vigência assumidas exclusivamente para exercitar o módulo.
     contratos = [
@@ -817,12 +825,12 @@ def importar_fazenda_ouro_prata_teste(
         "registros": {"lotes": 5, "animais": 20, "fichas_zootecnicas": 20,
                       "piquetes": 10, "ativos_rurais": 7, "itens_estoque": 10,
                       "turnos_equipe_com_ficha_salarial": 10, "movimentacoes_financeiras": 9,
-                      "producao_agregada": 1, "contratos": 5},
+                      "registros_producao_individual": 12, "contratos": 5},
         "observacoes": {
             "funcionarios": "Representados como turnos de demonstração com salário e situação no checklist; não são cadastros funcionais completos.",
             "financeiro": "Movimentos sintéticos de dezembro/2026, marcados como teste fictício.",
             "contratos": "Vigências assumidas para permitir testar filtros, vencimentos e obrigações.",
-            "producao_leite": "Registro agregado de 587,5 L/dia em data de competência sintética.",
+            "producao_leite": "12 registros individuais em 20/12/2026, totalizando 587,5 L/dia.",
             "tratamentos": "Nenhuma aplicação sanitária foi criada; não transformar observações em prescrição.",
         },
     }
