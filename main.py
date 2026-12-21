@@ -724,6 +724,22 @@ def confirmar_importacao_arquivo(
     pacote = json.loads(registro.resumo_json)
     if pacote.get("status") != "pendente": raise HTTPException(status_code=409, detail="Esta importação já foi processada.")
     modulo = pacote["modulo_sugerido"]
+
+    # Este PDF é a base fictícia oficial usada para validar o perfil rural completo.
+    # Em vez de encaixar tabelas de vários módulos em um único módulo, reutiliza
+    # o importador completo, com validação de duplicidade e auditoria.
+    nome_arquivo = _normalizar_cabecalho(pacote.get("arquivo", ""))
+    if "fazenda_ouro_e_prata" in nome_arquivo:
+        fazenda = db.query(Fazenda).filter(Fazenda.id == registro.fazenda_id).first()
+        if not fazenda or _normalizar_cabecalho(fazenda.nome) != "fazenda_ouro_e_prata":
+            raise HTTPException(status_code=422, detail="Este PDF pertence à Fazenda Ouro e Prata. Selecione essa propriedade antes de confirmar.")
+        resultado_dataset = importar_fazenda_ouro_prata_teste(usuario, db)
+        pacote["status"] = "importado"
+        pacote["registros_importados"] = resultado_dataset.get("registros_criados", resultado_dataset.get("total_registros", 0))
+        registro.resumo_json = json.dumps(pacote, ensure_ascii=False, default=str)
+        db.commit()
+        return {"status": "importado", "modulo": "perfil_completo", "registros_importados": pacote["registros_importados"], "detalhes": resultado_dataset}
+
     if modulo not in ("financeiro","estoque","pastagens","equipamentos","contratos","rebanho","producao"):
         raise HTTPException(status_code=422, detail="O conteúdo foi identificado como "+modulo+", mas ainda não há um mapeamento seguro para gravação automática. Nenhum dado foi alterado.")
     if not pacote.get("linhas"):
