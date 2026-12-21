@@ -63,7 +63,7 @@ button.secondary{background:#edf3f7;color:#163b63;border:1px solid #dce5eb}
    <article><div class="stat-label">Fichas completas</div><div class="stat-value" id="completeCount">0</div></article>
    <article><div class="stat-label">Com pendências</div><div class="stat-value" id="pendingCount">0</div></article>
   </div>
-  <div class="table-wrap"><table><thead><tr><th>Animal</th><th>Dados pendentes</th><th>Ação</th></tr></thead><tbody id="completenessRows"><tr><td colspan="3">Carregando diagnóstico cadastral...</td></tr></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>Selecionar</th><th>Animal</th><th>Dados pendentes para preenchimento em lote</th><th>Ação</th></tr></thead><tbody id="completenessRows"><tr><td colspan="4">Carregando diagnóstico cadastral...</td></tr></tbody></table></div><div class="actions"><button type="button" id="saveBulkFichas">Salvar fichas selecionadas</button><span id="bulkFichaMessage" class="sub" aria-live="polite"></span></div>
   <p class="sub" style="margin-top:10px">Critérios: nascimento, sexo, raça, identificação externa e origem. O indicador mede preenchimento cadastral, não qualidade genética ou sanitária.</p>
  </section>
  <section class="layout">
@@ -194,12 +194,24 @@ async function loadCompleteness(animais){
  $("completenessBar").style.width=Math.max(0,Math.min(100,Number(data.percentual_completo||0)))+"%";
  $("completeCount").textContent=data.fichas_completas||0;
  $("pendingCount").textContent=data.fichas_pendentes||0;
- const names=new Map((animais||[]).map(a=>[a.id,a]));
+ const fields={data_nascimento:["Data de nascimento","date"],sexo:["Sexo","select:femea|macho|nao_informado"],raca:["Raça","text"],identificador_externo:["Identificação externa","text"],origem:["Origem","select:nascimento|compra|transferencia|outro"]};
  $("completenessRows").innerHTML=(data.pendencias||[]).length?data.pendencias.map(item=>{
-  const a=names.get(item.animal_id)||{};
-  return '<tr><td>Nº '+item.numero+(item.apelido?' — '+esc(item.apelido):'')+'</td><td>'+item.faltantes.map(esc).join(", ")+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+item.animal_id+','+item.numero+')">Completar ficha</button></td></tr>';
- }).join(""):'<tr><td colspan="3">Todas as fichas possuem os dados essenciais preenchidos.</td></tr>';
+  const inputs=(item.campos_pendentes||[]).map(key=>{const spec=fields[key]||[key,"text"];if(spec[1].startsWith("select:")){const opts=spec[1].slice(7).split("|");return '<label style="display:inline-block;margin:3px 7px 3px 0;font-size:10px">'+esc(spec[0])+'<select data-bulk-field="'+key+'" data-animal="'+item.animal_id+'" style="display:block;min-width:125px;padding:6px"><option value="">Selecionar</option>'+opts.map(v=>'<option value="'+v+'">'+v.replaceAll("_"," ")+'</option>').join("")+'</select></label>';}return '<label style="display:inline-block;margin:3px 7px 3px 0;font-size:10px">'+esc(spec[0])+'<input data-bulk-field="'+key+'" data-animal="'+item.animal_id+'" type="'+spec[1]+'" style="display:block;min-width:130px;padding:6px"></label>';}).join("");
+  return '<tr><td><input type="checkbox" data-bulk-select="'+item.animal_id+'" aria-label="Selecionar animal '+item.numero+'"></td><td>Nº '+item.numero+(item.apelido?' — '+esc(item.apelido):'')+'</td><td>'+inputs+'</td><td><button type="button" class="secondary" onclick="editAnimalFicha('+item.animal_id+','+item.numero+')">Abrir ficha completa</button></td></tr>';
+ }).join(""):'<tr><td colspan="4">Todas as fichas possuem os dados essenciais preenchidos.</td></tr>';
+ $("saveBulkFichas").disabled=!(data.pendencias||[]).length;
 }
+$("saveBulkFichas").addEventListener("click",async()=>{
+ try{
+  const selected=[...document.querySelectorAll("[data-bulk-select]:checked")].map(x=>Number(x.dataset.bulkSelect));
+  if(!selected.length){$("bulkFichaMessage").textContent="Selecione pelo menos um animal.";return;}
+  const itens=selected.map(animal_id=>{const campos={};document.querySelectorAll('[data-animal="'+animal_id+'"][data-bulk-field]').forEach(el=>{if(el.value.trim())campos[el.dataset.bulkField]=el.value.trim();});return {animal_id,campos};}).filter(x=>Object.keys(x.campos).length);
+  if(!itens.length){$("bulkFichaMessage").textContent="Preencha ao menos um campo nos animais selecionados.";return;}
+  const result=await api("/api/pecuaria/leite/animais/fichas/lote?fazenda_id="+farmId,{method:"POST",body:JSON.stringify({itens})});
+  $("bulkFichaMessage").textContent=result.atualizados+" ficha(s) atualizada(s).";
+  await loadDashboardRecords();
+ }catch(e){$("bulkFichaMessage").textContent=e.message;}
+});
 async function loadChart(){
  try{
   const type=$("chartType").value;
@@ -327,8 +339,11 @@ async function saveProduction(){
  try{
   const type=$("collectionType").value;
   const payload={tipo_coleta:type,animal_id:type==="individual"?Number($("animalSelect").value):null,data_producao:$("productionDate").value,sessao:$("session").value,litros:Number(String($("liters").value).replace(",",".")),observacao:$("observation").value};
-  await api("/api/pecuaria/leite/producao?fazenda_id="+farmId,{method:"POST",body:JSON.stringify(payload)});
-  $("message").textContent="Produção registrada."; $("liters").value="";$("observation").value="";await load();
+  const result=await api("/api/pecuaria/leite/producao?fazenda_id="+farmId,{method:"POST",body:JSON.stringify(payload)});
+  $("message").textContent=result.leite_descartado
+   ?"Produção registrada, mas este leite deve ser DESCARTADO por carência sanitária até "+result.carencia_ate+". Não considerar no tanque."
+   :"Produção registrada.";
+  $("liters").value="";$("observation").value="";await load();
  }catch(e){$("message").textContent=e.message;}
 }
 async function addAnimal(){

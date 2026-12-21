@@ -59,12 +59,15 @@
       <a class="nav-link" href="/inteligencia-operacional">
         <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 4h3v3"/></svg>Inteligência Operacional
       </a>
+      <a class="nav-link" href="/gestao-rural">
+        <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 10h.01M15 10h.01"/></svg>Gestão Rural Integrada
+      </a>
       <a class="nav-link" href="/analises">
         <svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg>Análise Financeira
       </a>
       <a class="nav-link" href="/simulador"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 4h3v3"/></svg>Simulador</a>
     </nav>
-    <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL<br><span class="app-version">VERSÃO 1.4.0</span></div>
+    <div class="side-bottom">ZYTERRA<br>GESTÃO E INTELIGÊNCIA ESTRATÉGICA RURAL<br><span class="app-version">VERSÃO 1.5.0</span></div>
   </aside>
 
   <div class="workspace">
@@ -94,17 +97,24 @@
         <span class="date-label" id="todayLabel"></span>
       </section>
 
-      <section aria-label="Novidades da versão 1.4.0" style="margin:0 0 18px;padding:16px 18px;border:1px solid #cfe2d7;border-left:4px solid #168451;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(18,43,65,.055)">
+      <section class="panel" style="margin-bottom:17px;padding:17px 19px;border-left:4px solid #168451">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
-          <div style="min-width:220px;flex:1">
-            <p style="margin:0 0 5px;color:#168451;font-size:10px;font-weight:750;letter-spacing:1.1px;text-transform:uppercase">Novidade · Versão 1.4.0</p>
-            <h2 style="margin:0;color:#163b63;font-size:15px">Diário Operacional e lançamento assistido</h2>
-            <p style="margin:5px 0 0;color:#71808d;font-size:11px;line-height:1.5">Registre ocorrências da propriedade, acompanhe responsáveis e resoluções e confira sugestões de lançamento de produção antes de confirmar.</p>
+          <div><p style="margin:0 0 5px;color:#168451;font-size:10px;font-weight:750;letter-spacing:1px;text-transform:uppercase">Novidades · ZyTerra 1.5.0</p>
+            <h2 style="margin:0;color:#163b63;font-size:15px">Gestão Rural Integrada</h2>
+            <p style="margin:6px 0 0;color:#71808d;font-size:11px;line-height:1.5">Acesse alimentação e IOFC, pastagens, máquinas, equipe, contratos, sanidade, compras, recria, estoque, financeiro e simuladores em um único ambiente.</p>
           </div>
-          <a href="/static/diario-operacional.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:8px;background:#163b63;color:#fff;font-size:11px;font-weight:700;text-decoration:none">Abrir Diário Operacional</a>
+          <a href="/gestao-rural" style="display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:8px;background:#163b63;color:#fff;font-size:11px;font-weight:700">Abrir Gestão Rural</a>
         </div>
       </section>
-
+      <section class="panel" style="margin-bottom:17px;padding:17px 19px;border-left:4px solid #168451">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+          <div><p style="margin:0 0 5px;color:#168451;font-size:10px;font-weight:750;letter-spacing:1px;text-transform:uppercase">Diário Operacional · 1.4.0</p>
+            <h2 style="margin:0;color:#163b63;font-size:15px">Ocorrências e lançamento assistido</h2>
+            <p style="margin:6px 0 0;color:#71808d;font-size:11px;line-height:1.5">Registre ocorrências, acompanhe responsáveis e resoluções e confira sugestões de produção antes de confirmar os lançamentos.</p>
+          </div>
+          <a href="/static/diario-operacional.html" style="display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border-radius:8px;background:#163b63;color:#fff;font-size:11px;font-weight:700">Abrir Diário Operacional</a>
+        </div>
+      </section>
       <section class="quick-grid" aria-label="Indicadores gerais">
         <article class="metric">
           <div class="metric-head"><span class="metric-icon"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/></svg></span>Registros de produção</div>
@@ -140,10 +150,11 @@
       <section class="content-grid">
         <article class="panel" style="grid-column:1 / -1">
           <div class="panel-head"><div><h2 class="panel-title">Acompanhamento da operação</h2><p class="panel-subtitle">Indicadores consolidados das áreas de trabalho</p></div></div>
-          <div class="panel-body"><div class="operation-controls"><div><div id="operationSummary" class="operation-summary">Carregando registros...</div><div id="operationAverage" class="operation-average"></div></div><div class="operation-period" role="group" aria-label="Período da evolução"><button type="button" class="operation-period-button active" data-days="7">7 dias</button><button type="button" class="operation-period-button" data-days="30">30 dias</button></div></div><div class="operation-charts"><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Variação da produção</strong><span>Linha de tendência diária</span></div><canvas id="operationLineChart" aria-label="Linha de evolução da produção leiteira"></canvas></article><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Volume produzido</strong><span>Barras de produção por dia</span></div><canvas id="operationBarChart" aria-label="Barras de volume de produção leiteira"></canvas></article></div><p class="operation-footnote">Os dois gráficos usam os mesmos registros diários da propriedade. A produção individual e a coletiva são apresentadas em volume consolidado.</p></div>
+          <div class="panel-body"><div class="operation-controls"><div><div id="operationSummary" class="operation-summary">Carregando registros...</div><div id="operationAverage" class="operation-average"></div></div><div class="operation-period" role="group" aria-label="Período da evolução"><button type="button" class="operation-period-button active" data-days="7">7 dias</button><button type="button" class="operation-period-button" data-days="30">30 dias</button></div></div><div class="operation-charts"><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Variação da produção</strong><span>Linha de tendência diária</span></div><canvas id="operationLineChart" aria-label="Linha de evolução da produção leiteira"></canvas></article><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Volume produzido</strong><span>Barras de produção por dia</span></div><canvas id="operationBarChart" aria-label="Barras de volume de produção leiteira"></canvas></article></div><p class="operation-footnote">A produção individual e a coletiva permanecem separadas. Quando ambas existem no mesmo dia, a reconciliação mostra a diferença sem somar volumes que podem representar a mesma produção.</p><div id="reconciliationSummary" class="operation-footnote" aria-live="polite">Carregando reconciliação individual versus coletiva...</div></div>
         </article>
         
       </section>
+<section class="content-grid" style="margin-top:16px"><article class="panel" style="grid-column:1 / -1"><div class="panel-head"><div><h2 class="panel-title">Leitura executiva — por que mudou?</h2><p class="panel-subtitle">Comparação com o período anterior, com volume, preço e despesas identificados separadamente.</p></div></div><div class="panel-body"><div class="operation-charts"><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Últimos 7 dias</strong><span>Variações e fatores registrados</span></div><div id="executive7" class="operation-summary">Carregando análise...</div></article><article class="operation-chart-card"><div class="operation-chart-heading"><strong>Últimos 30 dias</strong><span>Variações e fatores registrados</span></div><div id="executive30" class="operation-summary">Carregando análise...</div></article></div><p class="operation-footnote">A leitura é descritiva, não atribui causalidade e informa quando preço ou amostra não permitem decomposição confiável.</p></div></article></section>
 <section class="content-grid" style="margin-top:16px"><article class="panel" style="grid-column:1 / -1">
 <div class="panel-head"><div><h2 class="panel-title">Melhores do rebanho</h2><p class="panel-subtitle">Ranking de produção individual no mês atual</p></div></div>
 <div class="panel-body"><div id="dashboardRankingTop" class="dashboard-ranking-list">Carregando desempenho individual...</div>
@@ -278,16 +289,20 @@
       document.getElementById("financeBalance").textContent=brl(data.saldo_realizado_mes);
       document.getElementById("productionStatus").textContent=Number(data.registros_producao||0).toLocaleString("pt-BR");
       document.getElementById("lactatingStatus").textContent=Number(data.em_lactacao||0).toLocaleString("pt-BR");
-      document.getElementById("alertsStatus").textContent=data.alertas_disponiveis?"Há alertas calculados":"Em evolução";
+      document.getElementById("alertsStatus").textContent=Number(data.ocorrencias_abertas||0)>0?Number(data.ocorrencias_abertas).toLocaleString("pt-BR")+" ocorrências abertas":"Nenhuma ocorrência aberta";
       document.getElementById("analysisCount").textContent=Number(data.registros_producao||0).toLocaleString("pt-BR");
       document.getElementById("analysisNote").textContent="Lançamentos de produção cadastrados";
       operationSeries=data.serie_individual_30_dias||data.serie_30_dias||data.serie_7_dias||[];
+      const recon=(data.serie_reconciliacao_30_dias||[]).filter(x=>x.ambos_registrados);
+      document.getElementById("reconciliationSummary").textContent=recon.length?"Dias com os dois tipos de registro: "+recon.length+". Diferença média (individual menos coletiva): "+(recon.reduce((s,x)=>s+Number(x.diferenca_litros||0),0)/recon.length).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L/dia. Diferenças por data: "+recon.slice(-7).map(x=>x.data+": "+Number(x.diferenca_litros).toLocaleString("pt-BR",{maximumFractionDigits:1})+" L").join("; ")+".":"Não há dias com produção individual e coletiva simultaneamente para reconciliar.";
       renderOperationCharts(7);
-       if(calendarFarmId)loadDashboardRanking();
+       if(calendarFarmId){loadDashboardRanking();loadExecutiveVariations();}
     }catch(error){
       document.getElementById("operationSummary").textContent="Não foi possível atualizar os indicadores. "+error.message;
     }
   }
+  async function loadExecutiveVariations(){
+    const render=(d)=>{const p=d.producao||{},f=d.financeiro||{},price=d.preco_leite||{},decomp=d.decomposicao_receita_leite_estimada||{};const fmt=v=>v===null||v===undefined?"Sem dado":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:2});const pct=v=>v===null||v===undefined?"Sem base comparável":(Number(v)>0?"+":"")+fmt(v)+"%";const categories=(f.despesas_por_categoria||[]).map(x=>x.categoria+": R$ "+fmt(x.atual)+" ("+fmt(x.participacao_pct)+"% das despesas)").join("; ");return ["Produção individual: "+fmt(p.individual?.atual)+" L ("+pct(p.individual?.variacao_pct)+").","Produção coletiva: "+fmt(p.coletiva?.atual)+" L ("+pct(p.coletiva?.variacao_pct)+").","Preço médio do leite: "+(price.atual===null?"Sem preço registrado":"R$ "+fmt(price.atual)+"/L")+" ("+pct(price.variacao_pct)+").","Receitas realizadas: R$ "+fmt(f.receitas_realizadas?.atual)+" ("+pct(f.receitas_realizadas?.variacao_pct)+").","Despesas realizadas: R$ "+fmt(f.despesas_realizadas?.atual)+" ("+pct(f.despesas_realizadas?.variacao_pct)+").","Maiores categorias de despesa: "+(categories||"Sem despesas categorizadas no período."),"Efeito estimado de volume na receita do leite: "+(decomp.efeito_volume===null?"Indisponível":"R$ "+fmt(decomp.efeito_volume))+".","Efeito estimado de preço: "+(decomp.efeito_preco===null?"Indisponível":"R$ "+fmt(decomp.efeito_preco))+".",(d.avisos||[]).join(" ")].join("\n");};try{const response=await fetch("/api/dashboard/variacoes-executivas?fazenda_id="+calendarFarmId,{headers:{"Authorization":"Bearer "+obterToken()}});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Falha ao carregar análise.");document.getElementById("executive7").textContent=render(data["7_dias"]);document.getElementById("executive30").textContent=render(data["30_dias"]);}catch(e){document.getElementById("executive7").textContent=e.message;document.getElementById("executive30").textContent=e.message;}}
   async function loadDashboardRanking(){
  const top=document.getElementById("dashboardRankingTop");
  try{
