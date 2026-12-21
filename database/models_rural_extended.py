@@ -106,3 +106,13 @@ class LancamentoBancoHoras(Base):
     motivo = Column(String(240), nullable=False)
     registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+class ImportacaoDadosTeste(Base):
+    __tablename__ = "importacoes_dados_teste"
+    id = Column(Integer, primary_key=True)
+    fazenda_id = Column(Integer, ForeignKey("fazendas.id"), nullable=False, index=True)
+    chave = Column(String(120), nullable=False)
+    registrado_por = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    resumo_json = Column(Text, nullable=False)
+    criado_em = Column(DateTime, default=datetime.utcnow, nullable=False)
+    __table_args__ = (UniqueConstraint("fazenda_id", "chave", name="uq_importacao_teste_fazenda_chave"),)
