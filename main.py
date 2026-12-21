@@ -623,8 +623,39 @@ def _extrair_arquivo_importacao(nome, conteudo):
         pdf = PdfReader(io.BytesIO(conteudo))
         texto = "\\n".join(p.extract_text() or "" for p in pdf.pages)
         if not texto.strip():
-            raise HTTPException(status_code=422, detail="PDF sem texto selecionável. Converta para PDF pesquisável ou envie planilha.")
-        return texto[:100000], []
+            raise HTTPException(status_code=422, detail="Não foi possível extrair texto deste PDF. O arquivo pode ser uma digitalização/imagem; envie uma versão pesquisável.")
+        linhas = []
+        # PDFs com tabelas: preserva cabeçalhos e cada linha como registro importável.
+        try:
+            import pdfplumber
+            with pdfplumber.open(io.BytesIO(conteudo)) as documento:
+                for pagina in documento.pages:
+                    for tabela in (pagina.extract_tables() or []):
+                        tabela = [linha for linha in tabela if linha and any(str(c or "").strip() for c in linha)]
+                        if len(tabela) < 2:
+                            continue
+                        cabecalhos = []
+                        for i, valor in enumerate(tabela[0]):
+                            nome_coluna = str(valor or "").strip() or f"coluna_{i+1}"
+                            cabecalhos.append(nome_coluna)
+                        for valores in tabela[1:]:
+                            registro = {cabecalhos[i]: str(valores[i] or "").strip()
+                                        for i in range(min(len(cabecalhos), len(valores)))}
+                            if any(registro.values()):
+                                linhas.append(registro)
+        except Exception:
+            # A extração de texto continua disponível; não mascara o conteúdo do PDF.
+            linhas = []
+        # Fallback para relatórios textuais com campos "Rótulo: valor".
+        if not linhas:
+            campos = {}
+            for linha in texto.splitlines():
+                partes = re.split(r"\\s*[:：]\\s*", linha.strip(), maxsplit=1)
+                if len(partes) == 2 and partes[0] and partes[1]:
+                    campos[partes[0]] = partes[1]
+            if len(campos) >= 2:
+                linhas = [campos]
+        return texto[:100000], linhas
     if ext == ".txt":
         texto = conteudo.decode("utf-8-sig", errors="replace")
         return texto[:100000], []
@@ -693,8 +724,10 @@ def confirmar_importacao_arquivo(
     pacote = json.loads(registro.resumo_json)
     if pacote.get("status") != "pendente": raise HTTPException(status_code=409, detail="Esta importação já foi processada.")
     modulo = pacote["modulo_sugerido"]
-    if modulo not in ("financeiro","estoque","pastagens","equipamentos","contratos"):
-        raise HTTPException(status_code=422, detail="O arquivo foi classificado como "+modulo+". Nesta versão, confirme apenas dados estruturados de financeiro, estoque, pastagens, equipamentos ou contratos.")
+    if modulo not in ("financeiro","estoque","pastagens","equipamentos","contratos","rebanho","producao"):
+        raise HTTPException(status_code=422, detail="O conteúdo foi identificado como "+modulo+", mas ainda não há um mapeamento seguro para gravação automática. Nenhum dado foi alterado.")
+    if not pacote.get("linhas"):
+        raise HTTPException(status_code=422, detail="O PDF foi lido, mas não contém uma tabela ou campos estruturados suficientes para gravar registros. Nenhum dado foi alterado.")
     inseridos, erros = 0, []
     try:
         for indice, original in enumerate(pacote.get("linhas", []), start=2):
@@ -723,6 +756,42 @@ def confirmar_importacao_arquivo(
                     db.add(AtivoRural(fazenda_id=registro.fazenda_id,nome=nome[:160],categoria=str(row.get("categoria") or "geral")[:50],identificacao=str(row.get("identificacao") or row.get("codigo") or "")[:100] or None,horimetro_atual=_numero_importacao(row.get("horimetro") or 0)))
                 elif modulo == "contratos":
                     db.add(ContratoRural(fazenda_id=registro.fazenda_id,tipo=str(row.get("tipo") or "geral")[:50],contraparte=str(row.get("contraparte") or row.get("fornecedor") or "")[:180],objeto=str(row.get("objeto") or row.get("descricao") or "Contrato importado"),inicio=_data_importacao(row.get("inicio") or row.get("data_inicio")),fim=_data_importacao(row.get("fim") or row.get("data_fim")),valor_referencia=_numero_importacao(row.get("valor") or 0),registrado_por=usuario.id))
+                elif modulo == "rebanho":
+                    numero = int(_numero_importacao(row.get("numero") or row.get("brinco") or row.get("identificador") or row.get("matricula")))
+                    if db.query(AnimalLeite).filter_by(fazenda_id=registro.fazenda_id,numero=numero).first():
+                        raise ValueError("animal já cadastrado; sem sobrescrita")
+                    nascimento = row.get("data_nascimento") or row.get("nascimento")
+                    animal = AnimalLeite(fazenda_id=registro.fazenda_id,numero=numero,
+                        apelido=str(row.get("apelido") or row.get("nome") or "")[:100] or None,
+                        data_nascimento=_data_importacao(nascimento) if nascimento else None,
+                        situacao=str(row.get("situacao") or "em_lactacao")[:30],ativo=1)
+                    db.add(animal)
+                    db.flush()
+                    if any(row.get(k) for k in ("raca","sexo","peso_kg","identificador_externo","origem")):
+                        db.add(FichaAnimalLeite(fazenda_id=registro.fazenda_id,animal_id=animal.id,
+                            sexo=str(row.get("sexo") or "")[:20] or None,
+                            raca=str(row.get("raca") or "")[:100] or None,
+                            identificador_externo=str(row.get("identificador_externo") or row.get("brinco") or "")[:100] or None,
+                            tipo_identificador=str(row.get("tipo_identificador") or "brinco")[:30],
+                            origem=str(row.get("origem") or "")[:30] or None,
+                            peso_kg=_numero_importacao(row.get("peso_kg") or row.get("peso")) if (row.get("peso_kg") or row.get("peso")) else None,
+                            observacoes=str(row.get("observacoes") or "")[:2000] or None))
+                elif modulo == "producao":
+                    data_producao = _data_importacao(row.get("data_producao") or row.get("data"))
+                    animal_id = None
+                    numero_animal = row.get("numero_animal") or row.get("brinco") or row.get("animal")
+                    if numero_animal:
+                        animal = db.query(AnimalLeite).filter_by(fazenda_id=registro.fazenda_id,numero=int(_numero_importacao(numero_animal))).first()
+                        if not animal:
+                            raise ValueError("animal indicado não encontrado na fazenda")
+                        animal_id = animal.id
+                    db.add(ProducaoLeite(fazenda_id=registro.fazenda_id,animal_id=animal_id,
+                        tipo_coleta="individual" if animal_id else "lote",
+                        data_producao=data_producao,
+                        sessao=str(row.get("sessao") or row.get("ordenha") or "total")[:20],
+                        litros=_numero_importacao(row.get("litros") or row.get("producao_litros")),
+                        registrado_por=usuario.id,
+                        observacao=str(row.get("observacao") or "")[:2000] or None))
                 inseridos += 1
             except Exception as exc:
                 erros.append({"linha":indice,"erro":str(exc)})
